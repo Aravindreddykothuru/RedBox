@@ -6,6 +6,8 @@
   repository (`deploy/render/Dockerfile`), with a 2 GB persistent disk for accounts, ratings, new releases
   and the poster cache. The trained models are not in git: they live in the private Hugging Face dataset
   `aravindreddy111/redbox-bundle`, which `deploy/render/start.py` downloads onto the disk the first time.
+  - Models served since 2026-12-03 (dataset commit 09ae50b): the knowledge-graph ranker (46 features) with
+    calibration λ = 0.05, NDCG@10 0.1321 on the 15,000 test users (docs/results/ml-32m/kg/).
   - One-time setup: render.com > **New** > **Blueprint** > this repository > enter `HF_TOKEN` (a Hugging
     Face token that can *read* that dataset) > **Apply**.
   - Then point the website at the service's address (Vercel `NEXT_PUBLIC_API_URL`) and redeploy it.
