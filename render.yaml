@@ -28,6 +28,12 @@ services:
         value: sqlite:////var/data/redbox.db
       - key: REDBOX_POSTER_DIR
         value: /var/data/posters
+      # where to watch (backend/app/watch.py): its cache, and an optional free TMDB key for JustWatch's
+      # per-country streaming data (entered in Render's dashboard; without it, Wikidata's pages are shown)
+      - key: REDBOX_WATCH_CACHE_DIR
+        value: /var/data/watch
+      - key: REDBOX_TMDB_API_KEY
+        sync: false
       - key: REDBOX_JWT_SECRET
         generateValue: true
       - key: REDBOX_CORS_ORIGINS

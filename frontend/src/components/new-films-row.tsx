@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { ago } from "@/lib/time";
 import type { Recommendation } from "@/lib/types";
 import { MovieRow } from "./movie-row";
 import { Segmented } from "./ui";
@@ -15,15 +16,6 @@ type NewFilms = {
   items: Recommendation[];
 };
 const ALL = "all";
-
-/** "2 hours ago", "yesterday", "3 days ago" in the interface's language. */
-function ago(iso: string, lang: string): string {
-  const minutes = Math.round((Date.parse(iso) - Date.now()) / 60_000);
-  const format = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
-  if (Math.abs(minutes) < 60) return format.format(minutes, "minute");
-  if (Math.abs(minutes) < 48 * 60) return format.format(Math.round(minutes / 60), "hour");
-  return format.format(Math.round(minutes / 1440), "day");
-}
 
 /** New releases: films newer than the models' data (English and Hindi since 2023; Telugu, Tamil, Kannada
  *  and Malayalam since 2016), which the API looks for every day. Ranked for this user from each film's

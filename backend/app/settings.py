@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     bundle_dir: Path = Field(default_factory=default_bundle)
     # Wikipedia posters, fetched once and kept here at card size (app/posters.py; `python -m app.posters`)
     poster_dir: Path = REPO_ROOT / "data" / "posters"
+    # Where to watch (app/watch.py). JustWatch's streaming data comes through TMDB and needs a free TMDB key;
+    # without one, a film's pages on the services come from Wikidata.
+    tmdb_api_key: str | None = None
+    tmdb_read_token: str | None = None
+    watch_region: str = "IN"  # the country shown first (ISO 3166-1 alpha-2)
+    watch_cache_dir: Path = REPO_ROOT / "data" / "watch"
     # New releases (app/releases.py): how often to look for them (0 = never), how long after startup the
     # first look waits, and whether films found are saved into the bundle (so a restart keeps them)
     releases_refresh_hours: float = 24.0

@@ -9,6 +9,7 @@ import { Backdrop } from "@/components/backdrop";
 import { MovieRow, RowSkeleton } from "@/components/movie-row";
 import { Poster } from "@/components/poster";
 import { StarRating } from "@/components/star-rating";
+import { WhereToWatch } from "@/components/where-to-watch";
 import { WhyBreakdown } from "@/components/why-breakdown";
 import { Button, ErrorState, Segmented } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -61,7 +62,9 @@ export function MovieView() {
             </p>
           ) : null}
           {m.tagline ? <p className="mt-4 text-lg font-medium text-ink-2">{m.tagline}</p> : null}
-          {m.overview ? <p className="mt-4 max-w-2xl text-base leading-6">{m.overview}</p> : null}
+          {/* where to watch comes first: it is what most visitors open a film page for */}
+          <WhereToWatch movieId={m.movie_id} title={m.title} year={m.year} />
+          {m.overview ? <p className="mt-6 max-w-2xl text-base leading-6">{m.overview}</p> : null}
 
           {why ? (
             <div className="mt-6 max-w-2xl rounded border-l-[3px] border-accent bg-black/50 px-4 py-3">

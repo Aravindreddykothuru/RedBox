@@ -181,6 +181,15 @@ try {
   await page.getByRole("heading", { name: "How the ranker scored it for you" }).waitFor({ timeout: 15000 });
   const signals = await page.locator('section[aria-labelledby="why-title"] li span.truncate').allTextContents();
   if (!signals.length) problems.push("the Why-this-pick breakdown shows no signals");
+  // where to watch: the services (from Wikidata, or JustWatch with a TMDB key), every option, the trailer
+  const watchCard = page.getByTestId("where-to-watch");
+  await watchCard.getByRole("link", { name: /See every option on/ }).waitFor();
+  await page.waitForFunction(() => document.querySelector('[data-testid="where-to-watch"]')?.getAttribute("aria-busy") === "false", null, { timeout: 20000 });
+  const services = await watchCard.locator("dd a").allTextContents();
+  const watchLinks = await watchCard.locator("a").evaluateAll((as) => as.map((a) => [a.href, a.target, a.rel]));
+  if (watchLinks.some(([href, target, rel]) => !href.startsWith("https://") || target !== "_blank" || !rel.includes("noopener")))
+    problems.push("a where-to-watch link is not an https link opening safely in a new tab");
+  step(`where to watch: ${services.join(" | ") || "no service known"}, plus every option and the trailer`);
   await page.waitForTimeout(1200);
   await settlePosters();
   await shot("06-movie", true);

@@ -96,3 +96,20 @@ export type LabMetrics = {
   serving_model: Record<string, number>;
   offline: OfflineRow[];
 };
+
+// GET /movies/{id}/watch: where a film can be watched in a country (backend app/watch.py)
+export type WatchOffer = {
+  service: string;
+  kind: "stream" | "free" | "ads" | "rent" | "buy" | "page";
+  url: string;
+  direct: boolean; // the film's own page on the service (else JustWatch's list)
+  logo: string | null;
+};
+export type WatchInfo = {
+  region: string;
+  source: "justwatch" | "wikidata" | "none";
+  offers: WatchOffer[];
+  more_url: string;
+  trailer_url: string;
+  checked_at: string | null;
+};

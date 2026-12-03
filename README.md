@@ -18,6 +18,9 @@ Red Box has three parts:
     story at once (item cold start), and learn from every rating they get (collaborative topic regression);
     once enough people like one, retraining makes it a regular film in every model;
   - watch together: films for a group, with average, least-misery or most-pleasure strategies;
+  - **where to watch** on every film page: the services that stream, rent or sell it in your country
+    (JustWatch's data via TMDB, with a free key; else the film's pages on Netflix, Prime Video, JioHotstar,
+    Apple TV and Google Play from Wikidata), each a link that opens the service;
   - an online A/B test with live click-through metrics;
   - a Model Lab and a results dashboard;
   - English, Telugu and Hindi, and an installable phone app (PWA).

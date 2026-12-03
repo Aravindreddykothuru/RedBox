@@ -12,12 +12,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from recsys.serving.engine import Engine
 
 from app import __version__
-from app.api import accounts, catalog, group, imports, me, ops, posters, recs
+from app.api import accounts, catalog, group, imports, me, ops, posters, recs, watch
 from app.backup import Backup
 from app.db import Database
 from app.releases import Releases
 from app.security import RateLimiter
 from app.settings import Settings, get_settings
+from app.watch import WatchFinder
 
 log = logging.getLogger("redbox")
 access_log = logging.getLogger("redbox.access")  # paths only: no query strings, bodies or tokens
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if settings.auth_mode == "local" and not settings.jwt_secret:
             log.warning("REDBOX_JWT_SECRET is not set: sign-ins will not survive a restart")
         app.state.login_limiter = RateLimiter(settings.login_max_failures, settings.login_window_minutes * 60)
+        app.state.watch = WatchFinder(settings)
         log.info(
             "bundle %s loaded: %d items, models %s",
             settings.bundle_dir,
@@ -100,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         group.router,
         ops.router,
         posters.router,
+        watch.router,
     ):
         app.include_router(router)
     app.dependency_overrides[get_settings] = lambda: settings

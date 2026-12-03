@@ -61,6 +61,30 @@ class WhyOut(BaseModel):
     parts: list[WhyPart] = []
 
 
+class WatchOffer(BaseModel):
+    service: str = Field(description="e.g. Netflix, Prime Video, JioHotstar")
+    kind: Literal["stream", "free", "ads", "rent", "buy", "page"] = Field(
+        description="how it is offered; 'page': the film has a page there, availability not confirmed"
+    )
+    url: str
+    direct: bool = Field(
+        description="true: the film's own page on the service; false: JustWatch's list for it"
+    )
+    logo: str | None = None
+
+
+class WatchOut(BaseModel):
+    region: str = Field(description="the country, e.g. IN")
+    source: Literal["justwatch", "wikidata", "none"] = Field(
+        description="justwatch: what each service offers in this country today (via TMDB); wikidata: the "
+        "film's pages on services; none: only the links below"
+    )
+    offers: list[WatchOffer]
+    more_url: str = Field(description="every option in this country, on JustWatch")
+    trailer_url: str
+    checked_at: datetime | None = None
+
+
 class NewFilmsOut(BaseModel):
     languages: list[str] = Field(description="every language with new films, e.g. English, Hindi, Tamil")
     language: str | None = Field(None, description="the one language shown, or none for all of them")

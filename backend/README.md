@@ -52,6 +52,7 @@ How `local` accounts are protected:
 | `PATCH /me/profile` · `GET /me/export` · `POST /me/delete` | edit name/genres, download all my data, delete my account |
 | `GET /movies?q=&genre=&sort=&limit=&offset=` | browse and search the catalog |
 | `GET /movies/genres` | all genres |
+| `GET /movies/{movie_id}/watch?region=IN` | where to watch: the services that stream, rent or sell the film in a country, with links (see below); public |
 | `GET /posters/{movie_id}.webp` | a film's poster from the API's cache, or a redirect to Wikipedia's file while it is cached; public |
 | `GET /movies/trending?k=` | what the hybrid predicts many viewers will watch next (the crowd forecast in `forecast.npz`, built by `recsys forecast`); public |
 | `GET /movies/{id}` | details, keywords, rating statistics, plus your rating and watchlist status |
@@ -98,6 +99,26 @@ on every device. The default experiment compares the "Top picks" row with no div
 | `REDBOX_SUPABASE_URL` · `REDBOX_SUPABASE_JWT_SECRET` | – | `supabase` mode only |
 | `REDBOX_CORS_ORIGINS` | `["http://localhost:3000", …]` | the web app's address |
 | `REDBOX_POSTER_DIR` | `data/posters` | the poster cache (see below) |
+| `REDBOX_TMDB_API_KEY` · `REDBOX_TMDB_READ_TOKEN` | – | optional, free: JustWatch's streaming data per country (see below) |
+| `REDBOX_WATCH_REGION` · `REDBOX_WATCH_CACHE_DIR` | `IN` · `data/watch` | the default country, and the where-to-watch cache |
+
+## Where to watch
+
+`GET /movies/{movie_id}/watch?region=IN` (`app/watch.py`) answers where a film can be watched:
+
+- **With a free TMDB key** (`REDBOX_TMDB_API_KEY`, from themoviedb.org > Settings > API): JustWatch's
+  data for that country, via TMDB, says which services carry the film today: to stream, free, with
+  ads, to rent or to buy. It is cached for a day.
+- **Without a key:** the film's own pages on Netflix, Prime Video, JioHotstar, Apple TV and Google Play
+  Movies, from Wikidata. A page is not proof that the film streams in your country today (many
+  Netflix ids date from its DVD rental), so the website calls them pages and says so. It is cached for
+  30 days.
+- **Always:** a link to every option for the country (JustWatch, or TMDB's page with a key) and a
+  trailer search.
+
+Each service links to the film's own page there when Wikidata knows it, else to the list of every
+option. JustWatch's data must be credited, and the website does: "Streaming data from JustWatch, via
+TMDB".
 
 ## Posters
 
