@@ -25,7 +25,9 @@ class MovieDetail(Movie):
     language: str | None = None  # new films outside MovieLens (e.g. "Telugu")
     tagline: str | None = None
     runtime: int | None = None
-    cast: list[str] = []
+    cast: list[str] = []  # TMDB's billing when fetched, else the best-known cast from Wikidata
+    directors: list[str] = []  # from the knowledge graph (Wikidata)
+    music: list[str] = []
     keywords: list[str] = []  # viewer tags from MovieLens (when the bundle has content data)
     avg_rating: float | None = None  # mean MovieLens rating (1-5)
     n_ratings: int | None = None

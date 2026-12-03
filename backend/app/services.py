@@ -112,7 +112,10 @@ def movie(engine: Engine, item_idx: int) -> schemas.Movie:
 
 def movie_detail(engine: Engine, item_idx: int) -> schemas.MovieDetail:
     row = engine.items.iloc[int(item_idx)]
+    people = engine.people(int(item_idx))  # the knowledge graph (Wikidata), when the bundle has it
     cast = _opt(row, "cast")
+    if cast is None or not len(cast):
+        cast = people.get("cast")
     keywords = _opt(row, "keywords")
     imdb = _opt(row, "imdb_id")
     return schemas.MovieDetail(
@@ -123,6 +126,8 @@ def movie_detail(engine: Engine, item_idx: int) -> schemas.MovieDetail:
         tagline=_opt(row, "tagline"),
         runtime=None if _opt(row, "runtime") is None else int(_opt(row, "runtime")),
         cast=[] if cast is None else [str(c) for c in cast],
+        directors=people.get("director", []),
+        music=people.get("composer", []),
         keywords=[] if keywords is None else [str(k) for k in keywords],
         avg_rating=None if _opt(row, "avg_rating") is None else round(float(_opt(row, "avg_rating")), 2),
         n_ratings=None if _opt(row, "n_ratings") is None else int(_opt(row, "n_ratings")),

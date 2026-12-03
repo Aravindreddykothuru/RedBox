@@ -12,7 +12,10 @@
   - Billing from India: card payments need approval each time (RBI rules), so pay each month's
     invoice in the Render dashboard ("Pay most recent invoice"), or the service can be suspended.
   - Verified with the laptop switched off: smoke test 18/18 and the full browser journey.
-  - Update the models: upload a new bundle to the dataset (`HfApi().upload_folder(...)`) and redeploy.
+  - Update the models: log in with a token that can *write* the dataset (`hf auth login`), run
+    `uv run --project backend python deploy/render/upload_bundle.py` (only the changed files; `--all` for the
+    whole bundle), then restart the service in Render (Manual Deploy > Restart service): on boot it
+    downloads the new revision.
 - Running the API from a laptop instead (no host at all): `uv run --project backend python
   deploy/local/start_public.py` (a free Cloudflare tunnel; works while the laptop runs it).
 - Other always-on options, ready to use: Google Cloud Run (`deploy/cloudrun/deploy.py`) and a Hugging

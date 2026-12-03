@@ -19,7 +19,7 @@ Record the screen at 1920×1080 with the local stack running (or the live site a
 | 2:45–3:15 | Watch together: add "Ravi" who loves Inception → "Nobody unhappy" → Find films | "Choosing for a group: the ranker scores the same films for each person, and least misery picks films nobody dislikes. Each bar shows the fit for one person." |
 | 3:15–3:35 | Search → "Describe it" → "a slow-burn mystery in a small town" | "Search understands descriptions: a small Transformer embeds my words and each film's genres, keywords and Wikipedia summary, and compares them by meaning." |
 | 3:35–3:55 | Header → language → తెలుగు; then back to English | "The whole interface, and even the models' reasons, are available in Telugu and Hindi." |
-| 3:55–4:40 | Results: MovieLens-1M, then "MovieLens-32M (live app)" | "Offline, on held-out data: the hybrid beats the best single model by 9% on MovieLens-1M and by 16% on the app's MovieLens-32M models, with p < 10⁻⁸⁶. A simple linear model, EASE, beats every non-sequential deep model, and the Transformer's lead on MovieLens mostly comes from the order of the ratings." |
+| 3:55–4:40 | Results: MovieLens-1M, then "MovieLens-32M (live app)" | "Offline, on held-out data: the hybrid beats the best single model by 9% on MovieLens-1M and by 18% on the app's MovieLens-32M models, with p < 10⁻¹⁰⁰. A simple linear model, EASE, beats every non-sequential deep model, and the Transformer's lead on MovieLens mostly comes from the order of the ratings." |
 | 4:40–5:00 | Phone: install the app from the account menu, open it | "It installs like an app on a phone. Thank you." |
 
 **Fallback.** If the live Space is asleep, show the local stack instead. The steps are in the README under

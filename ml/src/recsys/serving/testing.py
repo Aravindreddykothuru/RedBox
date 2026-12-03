@@ -46,9 +46,23 @@ class KeywordEncoder:
         return out / np.clip(np.linalg.norm(out, axis=1, keepdims=True), 1e-12, None)
 
 
-def make_tiny_bundle(path: Path, with_forecast: bool = False) -> Path:
+def tiny_kg(n_items: int) -> dict[str, list]:
+    """A small knowledge graph: 4 directors and 5 actors shared across the films, one composer for all."""
+    return {
+        f"Q{i}": [
+            ["director", f"QD{i % 4}", f"Director {i % 4}"],
+            ["cast", f"QA{i % 5}", f"Actor {i % 5}"],
+            ["cast", f"QA{(i + 1) % 5}", f"Actor {(i + 1) % 5}"],
+            ["composer", "QC0", "Composer"],
+        ]
+        for i in range(n_items)
+    }
+
+
+def make_tiny_bundle(path: Path, with_forecast: bool = False, with_kg: bool = False) -> Path:
     """A complete serving bundle over 40 viewers x 20 films; with_forecast adds the crowd forecast
-    (trending and cold start by genre) built from 20 of the viewers."""
+    (trending and cold start by genre) built from 20 of the viewers; with_kg a knowledge graph, with the
+    ranker trained on its kg_* features."""
     X, held = block_matrix()
     M = sp.csr_matrix(X.astype(np.float32))
     u, i = M.nonzero()
@@ -66,7 +80,23 @@ def make_tiny_bundle(path: Path, with_forecast: bool = False) -> Path:
     }
     for s in scorers.values():
         s.set_history(data.matrix, seqs)
-    ctx = Context(data.matrix, np.array([s[-1] for s in seqs]), genres, np.arange(n_items, dtype=float), None)
+    movie_ids = np.arange(100, 100 + n_items, dtype=np.int64)
+    links = None
+    if with_kg:
+        from recsys.data.kg import entity_table, item_entity_links, kind_matrices
+
+        films = tiny_kg(n_items)
+        entities = entity_table(films)
+        links = item_entity_links([f"Q{i}" for i in range(n_items)], films, entities)
+        links["movie_ids"] = movie_ids
+    ctx = Context(
+        data.matrix,
+        np.array([s[-1] for s in seqs]),
+        genres,
+        np.arange(n_items, dtype=float),
+        None,
+        item_entities=kind_matrices(links) if links is not None else None,
+    )
     targets = sp.csr_matrix(held.astype(np.float32))
     table = build_features(scorers, np.arange(X.shape[0]), ctx, n_candidates=6, targets=targets)
     booster, _ = train_ranker(table, rounds=30, early_stop=10, seed=0)
@@ -109,6 +139,9 @@ def make_tiny_bundle(path: Path, with_forecast: bool = False) -> Path:
         "test_metrics": {"ndcg@10": 0.5},
     }
     (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    if links is not None:
+        np.savez_compressed(path / "kg.npz", **links)
+        entities.to_parquet(path / "kg_entities.parquet", index=False)
     if with_forecast:
         from recsys.serving.forecast import add_forecast_to_bundle  # needs the finished bundle
 

@@ -1,0 +1,2 @@
+comparison,mean difference,relative difference,users better / worse / tied,p-value,p-value (Holm),significant (p<0.05)
+hybrid_kg vs Red Box hybrid,0.0031933994303461485,0.024702169697881842,3577 / 3183 / 8240,1.5090457600162542e-06,1.5090457600162542e-06,True

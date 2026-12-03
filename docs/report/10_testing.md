@@ -89,7 +89,7 @@ through a complete user journey against the production build of the web app and 
 | 9 | Semantic search "time travel" | films about time travel, found by story and tags, not title | Pass (*Time Freak*, *Primer*, *11.22.63*, …) |
 | 10 | Title search "matrix" | *The Matrix* first | Pass |
 | 11 | Model Lab: you, then a MovieLens viewer | six model columns, overlap heatmap | Pass |
-| 12 | Results page: Amazon, then MovieLens-32M | charts and tables; the live app's tab with its significance test | Pass (p < 10⁻⁸⁶) |
+| 12 | Results page: Amazon, then MovieLens-32M | charts and tables; the live app's tab with its significance test | Pass (p < 10⁻¹⁰⁰) |
 | 13 | Library: ratings, watchlist | ratings editable; watchlist shows the saved film | Pass |
 | 14 | Import a Netflix viewing-history file | 4 films matched; a TV episode and an unknown title left out; imported films count as liked | Pass (*RRR*, *Baahubali 2*, *Dangal*, …) |
 | 15 | Watch together with a friend who loves *Inception*, "Nobody unhappy" | one list, each film with both members' fit, ordered by the lower fit | Pass |

@@ -431,7 +431,58 @@ story's guess (collaborative topic regression).
 
 ---
 
-## 11.16 Summary
+## 11.16 Knowledge-graph features and calibrated recommendations
+
+The methods are described in Sections 8.2 and 8.3. Reproduce with `recsys kg` then `recsys kg-ranker -c
+ml-32m`; results in `docs/results/ml-32m/kg/`.
+
+**The knowledge graph.** Wikidata gives directors, cast, writers, composers or studios for 11,143 of the
+11,634 films the app knows (96%): 33,570 people and companies, 114,966 links (11,361 director, 70,443
+cast, 13,768 writer, 9,472 composer and 9,922 company links).
+
+**How it was checked.** The served ranker is retrained exactly as in the export (generators fitted on
+train, labels from validation, the same 15,000 sampled validation users and seed: 1,799,538 candidate rows,
+now with 46 features). Both rankers then score **one** feature table of the **same 15,000 test users**
+behind Section 11.12, so the comparison is paired.
+
+| Ranker (MovieLens-32M, 15,000 test users) | NDCG@10 | Hit@10 | Recall@10 | MRR@10 | Coverage@10 |
+|---|---:|---:|---:|---:|---:|
+| Red Box hybrid (Section 11.12) | 0.1293 | 48.4% | 0.1359 | 0.2262 | 42.5% |
+| **Red Box hybrid + knowledge graph** | **0.1325** | **49.3%** | **0.1388** | **0.2301** | **42.8%** |
+
+- **+2.5% NDCG@10, significant:** 3,577 users are better off, 3,183 worse and 8,240 unchanged
+  (Wilcoxon signed-rank on per-user NDCG@10, p = 1.5 × 10⁻⁶).
+- **Every accuracy measure rises, and so does coverage:** the people behind films link titles the
+  ratings link weakly, without narrowing the lists.
+- **The bundle now serves this ranker.** The ranker without the graph is kept as `ranker_base.txt`, and
+  `recsys kg-ranker` always compares against it.
+- **As served** (this ranker plus the calibration below, `recsys serving-eval`), the hybrid scores NDCG@10
+  0.1321: **+18.5% over SASRec** on the same users (p = 6.6 × 10⁻¹⁰¹), up from +15.9% in Section 11.12.
+
+**Calibration** (Steck, 2018), on the new ranker's scores for the same users. Miscalibration is
+KL(p ‖ q̃) between the genre mix of a user's history and that of their top 10; lower is better.
+
+| λ | NDCG@10 | Hit@10 | Miscalibration | Intra-list diversity |
+|---:|---:|---:|---:|---:|
+| 0 (ranker's order) | 0.1325 | 49.3% | 0.702 | 0.706 |
+| 0.02 | 0.1324 | 49.3% | 0.670 | 0.710 |
+| **0.05 (served)** | **0.1321** | **49.4%** | **0.624** | **0.714** |
+| 0.1 | 0.1305 | 49.4% | 0.556 | 0.722 |
+| 0.2 | 0.1262 | 49.3% | 0.446 | 0.734 |
+| 0.3 | 0.1196 | 49.1% | 0.365 | 0.741 |
+| 0.5 | 0.1081 | 47.9% | 0.247 | 0.752 |
+| 0.9 | 0.0781 | 41.5% | 0.083 | 0.754 |
+
+- **A smooth trade-off, like MMR's (Section 11.5):** stronger calibration matches the user's genre mix
+  more closely, at a growing cost in accuracy.
+- **The served setting, λ = 0.05,** is the strongest that costs at most 1% NDCG@10. It cuts
+  miscalibration by 11% for 0.3% NDCG, and hit@10 even rises slightly.
+- **Up to λ ≈ 0.2, hit@10 does not fall:** calibration mostly swaps films *within* the top 10 for ones
+  closer to the user's mix, rather than pushing liked films out of it.
+
+---
+
+## 11.17 Summary
 
 | Research question | Finding |
 |---|---|
@@ -440,7 +491,9 @@ story's guess (collaborative topic regression).
 | RQ3: accuracy vs. diversity | MMR gives a smooth, controllable trade-off; the most accurate systems also cover the catalog widely |
 | RQ4: do findings transfer to products? | The core findings hold. The Markov chain's MovieLens advantage disappears, exposing a data-collection artifact |
 | Order ablation | Trained on shuffled histories, SASRec loses 61% of its NDCG@10 and falls below EASE: its MovieLens lead is the rating order |
-| The app's models (MovieLens-32M) | Same order of single models; the served hybrid is +15.9% over SASRec on the same 15,000 test users (p = 1.3 × 10⁻⁸⁷) |
+| The app's models (MovieLens-32M) | Same order of single models; the served hybrid is +15.9% over SASRec on the same 15,000 test users (p = 1.3 × 10⁻⁸⁷), +18.5% with the knowledge graph and calibration (p = 6.6 × 10⁻¹⁰¹) |
+| Knowledge graph (directors, cast, crew) | Five Wikidata features lift the served ranker's NDCG@10 from 0.1293 to 0.1325 (+2.5%, p = 1.5 × 10⁻⁶) |
+| Calibration | λ = 0.05 cuts genre miscalibration by 11% for 0.3% NDCG@10; stronger settings trade more accuracy for a closer genre mix |
 | New films nobody has rated | Text mapped to iALS factors: hit@10 18.9% on films treated as new, against 5.0% for content alone and 31.2% for the true factors |
 | New films learning from ratings | NDCG@10 0.080 with the story's guess, 0.100 after about 30 likes, 0.125 for a fully trained film |
 | Trending and new users | An ML forecast (the hybrid run for 4,000 viewers) beats popularity: trending NDCG@10 0.961 vs 0.537; new-user hit@10 17.2% vs 10.3% |

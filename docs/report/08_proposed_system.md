@@ -41,7 +41,8 @@ flowchart LR
 
 ## 8.2 Stage 2: learning to rank
 
-Every candidate (user, film) becomes one row of features. The deployed ranker uses 41:
+Every candidate (user, film) becomes one row of features. The deployed ranker uses 46: the 41 below, plus
+five knowledge-graph features (after the table).
 
 | Group | Features | Why |
 |---|---|---|
@@ -55,6 +56,29 @@ Every candidate (user, film) becomes one row of features. The deployed ranker us
 
 The research hybrid also has LightGCN's three features and, on MovieLens, three demographic attributes (47
 features).
+
+**Knowledge-graph features** (`ml/src/recsys/data/kg.py`, `hybrid/features.py`; results in Section 11.16).
+Ratings link films through the people who watched them; a knowledge graph links them through the people
+who *made* them. Viewers of Telugu cinema often follow a director such as S. S. Rajamouli, or a star,
+more than a genre.
+- **The graph:** for every film, its directors, cast (voice cast for animation), writers, composers and
+  production companies, from Wikidata (no key). Wikidata gives cast lists no billing order, so the
+  best-known members are kept (most Wikipedia articles): at most 3 directors, 8 cast, 3 writers,
+  2 composers and 2 companies per film.
+- **A role belongs to the link, not to the person:** an actor who directs another film counts as a
+  director only for that film.
+- **Five features** per (user, candidate):
+  - how many liked films share the candidate's **director** in that role;
+  - the same for its **cast**;
+  - the same for its **writers, composers and studios**;
+  - the cosine between the candidate's people and the user's, each weighted by rarity (idf), so a
+    composer of 3 films counts more than a studio of 300;
+  - how many people it shares with the user's **last** liked film.
+- **No new leakage:** the graph describes the films, not the users, so it is the same at training,
+  test and serving time, like the genres.
+- **Explanations:** "Why this pick?" gains the signals "Directors you like" and "Actors you like". A
+  film's reason names the director when they made two or more films the user liked ("From S. S.
+  Rajamouli, director of films you liked").
 
 **Model.**
 - LightGBM with the LambdaRank objective, which optimises NDCG directly over each user's candidate list.
@@ -90,6 +114,18 @@ With $\lambda = 1$ the ranker's order is kept. Smaller $\lambda$ trades a little
 at $\lambda = 0.8$, NDCG@10 drops by 4% and intra-list diversity rises by 16% (Section 11.5). The web app
 exposes this as a "Diversity" slider.
 
+**Calibrated recommendations** (Steck, RecSys 2018; `hybrid/ranker.py`, results in Section 11.16). MMR
+asks for variety in general; calibration asks for the *right* mix. If a user's history is 60% action and
+30% drama, their top 10 should be roughly that, not all action. With $p$ the genre distribution of the
+history (each film's genres weighted equally) and $q$ that of the list, the list is built greedily to
+maximise
+
+$$(1-\lambda)\sum_{i \in S}\widehat{rel}_i \;-\; \lambda\,\mathrm{KL}(p \,\|\, \tilde q),
+\qquad \tilde q = (1-\alpha)\,q + \alpha\,p,\ \alpha = 0.01$$
+
+The app serves the strongest $\lambda$ that costs at most 1% NDCG@10 on the test users. The Diversity
+slider, when a user moves it, takes over.
+
 ## 8.4 Explanations
 
 Every recommendation carries a one-line reason. The first rule that applies is used:
@@ -103,9 +139,9 @@ A brand-new user sees "Predicted for viewers who like *genres*", from the crowd 
 
 **"Why this pick?": the ranker's own account.** The one-line reason is a readable rule. The film page also
 shows how the LightGBM ranker actually scored the film for this user.
-- **What is computed:** TreeSHAP contributions (LightGBM's `pred_contrib`). Each of the 41 features gets an
+- **What is computed:** TreeSHAP contributions (LightGBM's `pred_contrib`). Each of the 46 features gets an
   exact share of the score, and the shares add up to the score itself.
-- **How it is grouped:** the 41 features are summed into the signal they come from:
+- **How it is grouped:** the 46 features are summed into the signal they come from:
   - SASRec (watch order);
   - EASE (films liked together);
   - iALS (taste factors);

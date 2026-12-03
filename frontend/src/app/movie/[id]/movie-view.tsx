@@ -105,6 +105,12 @@ export function MovieView() {
           ) : null}
 
           <dl className="mt-6 space-y-1 text-sm">
+            {m.directors?.length ? (
+              <div>
+                <dt className="inline text-muted">{t("movie.director")} </dt>
+                <dd className="inline text-ink">{m.directors.join(", ")}</dd>
+              </div>
+            ) : null}
             {m.cast.length ? (
               <div>
                 <dt className="inline text-muted">{t("movie.cast")} </dt>
@@ -115,6 +121,12 @@ export function MovieView() {
               <div>
                 <dt className="inline text-muted">{t("movie.genres")} </dt>
                 <dd className="inline text-ink">{m.genres.map(genre).join(", ")}</dd>
+              </div>
+            ) : null}
+            {m.music?.length ? (
+              <div>
+                <dt className="inline text-muted">{t("movie.music")} </dt>
+                <dd className="inline text-ink">{m.music.join(", ")}</dd>
               </div>
             ) : null}
           </dl>

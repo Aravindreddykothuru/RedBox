@@ -16,6 +16,8 @@ export type MovieDetail = Movie & {
   tagline: string | null;
   runtime: number | null;
   cast: string[];
+  directors?: string[]; // knowledge graph (Wikidata)
+  music?: string[];
   keywords: string[];
   avg_rating: number | null;
   n_ratings: number | null;

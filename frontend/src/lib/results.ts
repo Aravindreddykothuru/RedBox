@@ -25,7 +25,7 @@ export const DATASETS = {
   "ml-32m": {
     label: "MovieLens-32M (live app)",
     note: "15,000 test viewers · 8,487 films rated 2018–2023 · the models the app serves",
-    significance: "p < 10⁻⁸⁶",
+    significance: "p < 10⁻¹⁰⁰",
   },
 } as const;
 

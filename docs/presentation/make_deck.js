@@ -372,13 +372,13 @@ section("What the comparison found");
 // ------------------------------------------------------------------ 8. hybrid pipeline
 section("The proposed system");
 {
-  const s = content("Proposed system", "Red Box: five models suggest, a ranker decides", "Stage one: each model proposes its top 40 films; the union is about 123 films. Stage two: LightGBM LambdaRank, trained on the validation period, orders them using 41 features. Stage three: MMR re-ranking adds diversity on request, and every film gets a reason.");
+  const s = content("Proposed system", "Red Box: five models suggest, a ranker decides", "Stage one: each model proposes its top 40 films; the union is about 123 films. Stage two: LightGBM LambdaRank, trained on the validation period, orders them using 46 features, including directors and cast from a knowledge graph. Stage three: MMR re-ranking adds diversity on request, and every film gets a reason.");
   const gens = ["EASE", "SASRec", "Markov chain", "iALS (fold-in)", "MostPop"];
   gens.forEach((g, i) => chip(s, `Generator ${g}`, g, MX, 2.05 + i * 0.6, 2.3, 0.45, { fontSize: 14 }));
   arrow(s, "Arrow to candidates", 3.05, 3.1);
   const stages = [
     ["1 · Candidates", "Union of each model’s top 40: a median of 123 films", 3.65, 2.65],
-    ["2 · Ranker", "LightGBM LambdaRank with 41 features: model scores and ranks, popularity, genre match, similarity to the last film, history length", 6.95, 3.05],
+    ["2 · Ranker", "LightGBM LambdaRank with 46 features: model scores and ranks, popularity, genre match, directors and cast you like, history length", 6.95, 3.05],
     ["3 · Diversity", "MMR re-ranking with a user-set λ, and a reason for every film", 10.65, 2.08],
   ];
   stages.forEach(([h, t, x, w], i) => {
@@ -517,7 +517,7 @@ screens(
   "Model Lab and results dashboard for the viva",
   "The Model Lab shows every algorithm's top ten for the same viewer, side by side, with an overlap heatmap and the MMR slider. The results page shows the offline experiments for MovieLens-1M, Amazon and the MovieLens-32M models the app serves, as charts with a table view and significance tests.",
   ["model-lab.png", "Model Lab comparing six models' top ten lists for one viewer", "Model Lab: one viewer, every model’s top 10 side by side, overlap heatmap, MMR slider"],
-  ["results.png", "Results dashboard on the MovieLens-32M tab: the hybrid 15.9% ahead of SASRec", "Results: three datasets, including the live app’s MovieLens-32M models, with charts and p-values"],
+  ["results.png", "Results dashboard on the MovieLens-32M tab: the hybrid 18.5% ahead of SASRec", "Results: three datasets, including the live app’s MovieLens-32M models, with charts and p-values"],
 );
 screens(
   "The web app",
@@ -560,7 +560,7 @@ screens(
 {
   const s = content("Beyond the offline study", "Machine learning in every row of the live app", "These results are on MovieLens-32M, the data the app serves. Plus 15.9 percent over SASRec on the same 15,000 viewers, p below ten to the minus 86. The trending row and a new user's first picks come from a crowd forecast of the hybrid instead of popularity. New films nobody has rated are placed in the iALS space from their text.");
   const stats = [
-    ["+15.9%", "hybrid over SASRec on MovieLens-32M, 15,000 viewers, p < 10⁻⁸⁶"],
+    ["+18.5%", "hybrid over SASRec on MovieLens-32M, 15,000 viewers, p < 10⁻¹⁰⁰"],
     ["0.961", "trending NDCG@10 from the crowd forecast, against 0.537 for popularity"],
     ["17.2%", "hit@10 for a brand-new user from three genres, against 10.3% for popularity"],
     ["18.9%", "hit@10 on films treated as new, against 5.0% for text similarity alone"],
@@ -577,7 +577,7 @@ screens(
   text(s, "Serving methods list", bulletRuns([
     "Crowd forecast: the hybrid’s top 10 for 4,000 viewers, summed by rank, overall and by genre taste",
     "New films: ridge map from MiniLM text to the 64 iALS factors (R² 0.18), refined by each rating",
-    "Explanations: TreeSHAP contributions of the 41 ranker features, grouped by signal",
+    "Explanations: TreeSHAP contributions of the 46 ranker features, grouped by signal",
   ], { space: 4 }), MX + 0.3, 5.1, CW - 0.6, 1.45, { fontSize: 14, color: C.text1 });
 }
 
@@ -627,7 +627,7 @@ section("Conclusion");
   text(s, "Findings list", bulletRuns([
     "Tuned EASE beats every non-sequential deep model, on both datasets",
     "MovieLens rewards rating order: shuffled, SASRec loses 61%",
-    "Red Box: +9.0%, +8.3% and +15.9% over the best single model",
+    "Red Box: +9.0%, +8.3% and +18.5% over the best single model",
     "New releases join daily and learn from their first ratings",
     "Served on a CPU without retraining, new users and new films included",
   ], { space: 10 }), MX + 0.3, 2.75, cw - 0.6, 3.7, { fontSize: 16, color: C.text1 });

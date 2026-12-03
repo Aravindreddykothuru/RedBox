@@ -31,6 +31,50 @@ class Context:
     # otherwise popularity / similarity features would describe one user instead of everyone.
     item_pop: np.ndarray | None = None  # (items,) number of users who liked each item
     item_sim: np.ndarray | None = None  # (items, items) cosine similarity
+    # The knowledge graph (data/kg.py, kind_matrices): an (items, entities) 0/1 matrix per role, for the
+    # kg_* features. Global like the genres: the same offline and when serving one user.
+    item_entities: dict[str, sp.csr_matrix] | None = None
+
+
+KG_FEATURES = ["kg_director_liked", "kg_cast_liked", "kg_crew_liked", "kg_profile_cos", "kg_shared_with_last"]
+
+
+class _KG:
+    """The knowledge-graph features of (user, candidate) pairs, one batch of users at a time:
+    - kg_director_liked, kg_cast_liked, kg_crew_liked: how many films of the history share each of the
+      candidate's directors / cast / writers, composers and studios in that same role (log1p of the sum);
+    - kg_profile_cos: cosine between the candidate's people and the history's, each weighted by rarity
+      (idf), so a shared composer of 3 films counts more than a studio of 300;
+    - kg_shared_with_last: people the candidate shares with the last film of the history."""
+
+    def __init__(self, entities: dict[str, sp.csr_matrix]):
+        self.roles = {r: entities[r].tocsr().astype(np.float32) for r in ("director", "cast", "crew")}
+        every = entities["all"].tocsr().astype(np.float32)
+        n_films = every.shape[0]
+        df = np.asarray(every.sum(axis=0)).ravel()
+        idf = np.log((n_films + 1) / (df + 1)).astype(np.float32) + 1.0
+        self.every = every
+        self.weighted = (every @ sp.diags(idf)).tocsr()
+        self.item_norm = np.sqrt(np.asarray(self.weighted.multiply(self.weighted).sum(axis=1)).ravel()) + 1e-9
+
+    def features(
+        self, hist_rows: sp.csr_matrix, last: np.ndarray, rows: np.ndarray, cols: np.ndarray
+    ) -> list:
+        hist_rows = hist_rows.astype(np.float32, copy=True)
+        hist_rows.data[:] = 1.0  # counts of films, whatever the history's weights
+        out = []
+        for E in self.roles.values():
+            liked = (hist_rows @ E) @ E.T  # (batch, items): history films sharing each film's people
+            out.append(np.log1p(np.asarray(liked[rows, cols]).ravel()).astype(np.float32))
+        profile = hist_rows @ self.weighted  # (batch, entities), idf-weighted counts
+        profile_norm = np.sqrt(np.asarray(profile.multiply(profile).sum(axis=1)).ravel()) + 1e-9
+        dot = np.asarray((profile @ self.weighted.T)[rows, cols]).ravel()
+        out.append((dot / (profile_norm[rows] * self.item_norm[cols])).astype(np.float32))
+        has_last = last >= 0
+        last_rows = self.every[np.maximum(last, 0)]
+        shared = np.asarray((last_rows @ self.every.T)[rows, cols]).ravel()
+        out.append(np.where(has_last[rows], shared, 0.0).astype(np.float32))
+        return out
 
 
 @dataclass
@@ -90,6 +134,9 @@ def build_features(
     names += ["user_log_history", "user_mean_log_pop"]
     if ctx.user_side is not None:
         names += [f"user_{c}" for c in ctx.user_side.columns]
+    kg = _KG(ctx.item_entities) if ctx.item_entities is not None else None
+    if kg is not None:
+        names += KG_FEATURES
 
     out_users, out_items, out_X, out_y = [], [], [], []
     n_targets_total = n_found = 0
@@ -145,6 +192,8 @@ def build_features(
         if ctx.user_side is not None:
             side = ctx.user_side.reindex(u_global).to_numpy(dtype=np.float32)
             feats += list(side.T)
+        if kg is not None:
+            feats += kg.features(hist_rows, ctx.last_item[b], rows, cols)
 
         out_users.append(u_global)
         out_items.append(cols)

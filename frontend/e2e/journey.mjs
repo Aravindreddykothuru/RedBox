@@ -190,6 +190,11 @@ try {
   if (watchLinks.some(([href, target, rel]) => !href.startsWith("https://") || target !== "_blank" || !rel.includes("noopener")))
     problems.push("a where-to-watch link is not an https link opening safely in a new tab");
   step(`where to watch: ${services.join(" | ") || "no service known"}, plus every option and the trailer`);
+  // the people behind the film (knowledge graph, when the bundle has one)
+  const people = await page.locator("dl div").evaluateAll((rows) =>
+    rows.map((r) => r.textContent.trim()).filter((s) => /^(Director|Cast|Music):/.test(s)),
+  );
+  step(`film credits: ${people.join(" | ") || "none in this bundle"}`);
   await page.waitForTimeout(1200);
   await settlePosters();
   await shot("06-movie", true);
@@ -244,7 +249,7 @@ try {
   await page.waitForTimeout(1200);
   await shot("12-results-amazon");
   await page.getByRole("radio", { name: "MovieLens-32M (live app)" }).click();
-  await page.getByText("p < 10⁻⁸⁶").waitFor();
+  await page.getByText("p < 10⁻¹⁰⁰").waitFor();
   await page.waitForTimeout(1200);
   await shot("12b-results-ml32m");
   step("results ok (with the live app's ML-32M tab and its significance)");

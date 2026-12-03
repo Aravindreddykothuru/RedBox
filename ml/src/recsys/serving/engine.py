@@ -14,8 +14,9 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
+from recsys.data.kg import KIND_CODES, align, kind_matrices, load_links
 from recsys.hybrid.features import Context, FeatureTable, build_features, item_cosine
-from recsys.hybrid.ranker import mmr_order
+from recsys.hybrid.ranker import calibrated_order, genre_distributions, mmr_order, user_genre_distribution
 from recsys.serving.bundle import load_ranker, load_scorers
 
 _WORD = re.compile(r"[a-z0-9]+")
@@ -47,6 +48,12 @@ _SIGNALS = {
     "genre_": "Your genre taste",
     "item_year": "When it came out",
     "user_log_history": "How much you have rated",
+    # knowledge graph (Wikidata): the people behind the films
+    "kg_director": "Directors you like",
+    "kg_cast": "Actors you like",
+    "kg_crew": "The people behind films you like",
+    "kg_profile": "The people behind films you like",
+    "kg_shared": "The people behind films you like",
 }
 
 
@@ -182,6 +189,57 @@ class Engine:
             self.add_new_films(
                 pd.read_parquet(new_path), np.load(self.bundle / "new_items_factors.npy"), text
             )
+        self._load_kg()
+        # Calibrated re-ranking (Steck, 2018; `recsys kg-ranker` measures and chooses the strength): the top
+        # picks' genre mix follows the user's history unless they asked for more variety (MMR).
+        self.calibration = float(self.manifest.get("calibration", {}).get("lambda", 0.0))
+        self.genre_dist = genre_distributions(self.genres_dense) if self.genres_dense is not None else None
+
+    def _load_kg(self) -> None:
+        """The knowledge graph (`recsys kg`, data/kg.py): the people behind each film, matched to the
+        engine's films by id. The ranker's kg_* features need it when it was trained with them (`recsys
+        kg-ranker`); the film page and the explanations use it whenever the bundle has it."""
+        self.kg_films: dict[str, sp.csr_matrix] | None = None  # rows = the films at startup, engine order
+        self.kg_model: dict[str, sp.csr_matrix] | None = None  # the models' films only, for the ranker
+        self.kg_people: dict[int, list[tuple[str, str]]] = {}  # film -> [(role, name)], best known first
+        uses_kg = any(n.startswith("kg_") for n in self.manifest["feature_names"])
+        path = self.bundle / "kg.npz"
+        if not path.exists():
+            if uses_kg:
+                raise ValueError(f"{self.bundle}: the ranker uses knowledge-graph features; run `recsys kg`")
+            return
+        links = load_links(path)
+        if "movie_ids" not in links:
+            raise ValueError(f"{path} predates film ids in the graph: run `recsys kg` again")
+        links = align(links, self.items["movie_id"].tolist())
+        labels = pd.read_parquet(self.bundle / "kg_entities.parquet")["label"].to_numpy()
+        roles = list(KIND_CODES)
+        for row, col, kind in zip(links["rows"], links["cols"], links["kinds"], strict=True):
+            self.kg_people.setdefault(int(row), []).append((roles[int(kind)], str(labels[col])))
+        self.kg_films = kind_matrices(links)
+        self._kg_labels = labels
+        if uses_kg:
+            self.kg_model = {role: m[: self.n_items] for role, m in self.kg_films.items()}
+
+    def people(self, item: int) -> dict[str, list[str]]:
+        """The film's directors, cast, writers, composers and studios (knowledge graph), best known first."""
+        out: dict[str, list[str]] = {}
+        for role, name in self.kg_people.get(int(item), []):
+            out.setdefault(role, []).append(name)
+        return out
+
+    def _kg_favourite(self, item: int, history: list[int], role: str) -> tuple[str, int] | None:
+        """The person of the film in ``role`` who appears most often, in that role, among the liked films."""
+        if self.kg_films is None or item >= self.kg_films["all"].shape[0]:
+            return None
+        E = self.kg_films[role]
+        cols = E[item].indices
+        rows = [h for h in history if h < E.shape[0]]
+        if not len(cols) or not rows:
+            return None
+        counts = np.asarray(E[rows][:, cols].sum(axis=0)).ravel()
+        best = int(np.argmax(counts))
+        return str(self._kg_labels[cols[best]]), int(counts[best])
 
     @property
     def has_text(self) -> bool:
@@ -251,12 +309,19 @@ class Engine:
     def explain(self, item: int, history: list[int]) -> str:
         if not history:
             return "Popular with viewers right now"
+        # the people behind it, when they made several films you liked (knowledge graph)
+        director = self._kg_favourite(item, history, "director")
+        if director and director[1] >= 2:
+            return f"From {director[0]}, director of films you liked"
         liked = set(history)
         nbrs, sims = self.nb_idx[item], self.nb_sim[item]
         hits = [(s, n) for n, s in zip(nbrs, sims, strict=True) if n in liked and s >= 0.1]
         if hits:
             _, best = max(hits)
             return f"Because you liked {self.items.iloc[int(best)]['title']}"
+        actor = self._kg_favourite(item, history, "cast")
+        if actor and actor[1] >= 3:
+            return f"With {actor[0]}, from films you liked"
         if self.genres is not None:
             profile = np.asarray(self._history(history) @ self.genres_dense).ravel()
             shared = [(profile[j], self.genre_names[j]) for j in self.genres[item].indices if profile[j] > 0]
@@ -319,6 +384,7 @@ class Engine:
             None,
             item_pop=self.item_pop,
             item_sim=self.item_sim,
+            item_entities=self.kg_model,
         )
         table = build_features(
             self.scorers, np.array([0]), ctx, n_candidates=self.n_candidates, extra_items=extra_items
@@ -387,10 +453,13 @@ class Engine:
         lam: float = 1.0,
         model: str = "hybrid",
         genres: list[str] | None = None,
+        calibration: float | None = None,
     ) -> list[Recommendation]:
         """Top-k for a user whose liked items (chronological) are ``history``; ``exclude`` = everything the
         user has already rated (liked or not), so nothing they know is ever recommended again. A user with
-        no liked film yet gets the cold-start forecast for the ``genres`` they chose."""
+        no liked film yet gets the cold-start forecast for the ``genres`` they chose. ``lam`` < 1 asks for
+        variety (MMR); otherwise the list is calibrated to the history's genre mix with strength
+        ``calibration`` (the bundle's chosen strength by default, 0 = the ranker's order)."""
         exclude = set(exclude or ()) | set(history)
         if model not in self.models:
             raise ValueError(f"unknown model '{model}'; available: {self.models}")
@@ -405,8 +474,13 @@ class Engine:
         pred = self.ranker.predict(table.X)
         keep = np.array([i not in exclude for i in table.items])
         items, pred = table.items[keep], pred[keep]
+        strength = self.calibration if calibration is None else calibration
         if lam < 1.0 and self.genres_dense is not None:
             chosen = mmr_order(items, pred, self.genres_dense, lam, k)
+        elif strength > 0 and self.genre_dist is not None:
+            known = np.array([h for h in history if h < self.n_items], dtype=np.int64)
+            p = user_genre_distribution(known, self.genre_dist)
+            chosen = calibrated_order(items, pred, self.genre_dist, p, strength, k)
         else:
             chosen = items[np.argsort(-pred, kind="stable")][:k]
         score = dict(zip(items.tolist(), pred.tolist(), strict=True))

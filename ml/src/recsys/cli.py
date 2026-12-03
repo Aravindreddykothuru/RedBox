@@ -697,6 +697,98 @@ def wiki(
 
 
 @app.command()
+def kg(
+    config: ConfigOpt = "ml-32m",
+    bundle: Annotated[str, typer.Option(help="Bundle folder (default: data/bundles/<dataset>)")] = "",
+) -> None:
+    """Directors, cast, writers, composers and studios of every film, from Wikidata (no key): the
+    knowledge graph behind the ranker's kg_* features and the film page -> <bundle>/kg.npz and
+    kg_entities.parquet (resumable cache in data/processed/<dataset>/kg_cache.json)."""
+    from pathlib import Path
+
+    from recsys.data.kg import add_kg_to_bundle
+    from recsys.experiments.config import ExperimentConfig
+    from recsys.paths import data_dir
+
+    _setup_logging()
+    cfg = ExperimentConfig.load(config)
+    target = Path(bundle) if bundle else data_dir() / "bundles" / cfg.dataset
+    info = add_kg_to_bundle(target, cfg.dataset)
+    typer.echo(f"knowledge graph added to {target}: {info}")
+
+
+@app.command("kg-ranker")
+def kg_ranker(
+    config: ConfigOpt = "ml-32m",
+    bundle: Annotated[str, typer.Option(help="Bundle folder (default: data/bundles/<dataset>)")] = "",
+    install: Annotated[bool, typer.Option(help="Put the new ranker in the bundle if it is better")] = True,
+) -> None:
+    """Retrain the served ranker with the knowledge-graph features (run `recsys kg` first) on the export's
+    users, compare it with the current one on the same test users (Wilcoxon), and measure calibrated
+    re-ranking -> docs/results/<dataset>/kg/. The bundle gets the new ranker only if it is significantly
+    better; the calibration strength chosen (at most 1% NDCG@10 lost) is recorded in its manifest."""
+    from pathlib import Path
+
+    import pandas as pd
+
+    from recsys.experiments.config import ExperimentConfig
+    from recsys.experiments.report import COLUMNS, to_markdown
+    from recsys.experiments.runner import load_split
+    from recsys.paths import data_dir, results_docs_dir
+    from recsys.serving import kg_ranker as kgr
+
+    _setup_logging()
+    cfg = ExperimentConfig.load(config)
+    target = Path(bundle) if bundle else data_dir() / "bundles" / cfg.dataset
+    report = kgr.retrain_with_kg(cfg, load_split(cfg), target)
+    out = results_docs_dir(cfg.dataset, "kg")
+    out.mkdir(parents=True, exist_ok=True)
+    names = {"hybrid_kg": "Red Box hybrid + knowledge graph", "hybrid": "Red Box hybrid"}
+    table = pd.DataFrame(
+        [
+            {"model": names[n]} | {h: r.metrics.get(k) for k, h in COLUMNS}
+            for n, r in report["results"].items()
+        ]
+    )
+    table.to_csv(out / "comparison.csv", index=False)
+    report["tests"].to_csv(out / "significance.csv", index=False)
+    report["calibration"].to_csv(out / "calibration.csv", index=False)
+    installed = kgr.install(target, report) if install else False
+    row = report["tests"].iloc[0]
+    lines = [
+        f"# Knowledge-graph features and calibration: {cfg.dataset}",
+        "",
+        "The served ranker retrained with five knowledge-graph features (directors, cast, writers, "
+        "composers and studios from Wikidata), against the current ranker, on the same "
+        f"{report['users']:,} sampled test users as the export. Reproduce: `recsys kg` then "
+        f"`recsys kg-ranker -c {cfg.source.stem}`.",
+        "",
+        to_markdown(table),
+        "",
+        f"Paired Wilcoxon on per-user NDCG@10: {row['relative difference']:+.1%}, "
+        f"users better / worse / tied {row['users better / worse / tied']}, p = {row['p-value (Holm)']:.1e}. "
+        f"Installed in the bundle: {'yes' if installed else 'no'}.",
+        "",
+        "## Calibrated recommendations (Steck, 2018)",
+        "",
+        "The top 10 re-ranked so its genre mix follows the user's history; lambda = 0 is the ranker's order. "
+        "Miscalibration is KL(p || q~), lower is better.",
+        "",
+        to_markdown(report["calibration"]),
+        "",
+        f"Served: lambda = {report['calibration_lambda']} (the strongest that costs at most 1% NDCG@10).",
+        "",
+    ]
+    (out / "README.md").write_text("\n".join(lines), encoding="utf-8")
+    typer.echo(table[["model", "NDCG@10", "HR@10"]].round(4).to_string(index=False))
+    typer.echo(
+        report["tests"][["comparison", "relative difference", "p-value (Holm)"]].to_string(index=False)
+    )
+    typer.echo(report["calibration"].round(4).to_string(index=False))
+    typer.echo(f"installed: {installed}; calibration lambda {report['calibration_lambda']} -> {out}")
+
+
+@app.command()
 def content(
     name: DatasetArg = "ml-1m",
     bundle: Annotated[str, typer.Option(help="Also add the result to this exported bundle folder")] = "",

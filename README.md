@@ -12,6 +12,9 @@ Red Box has three parts:
   - real accounts (hashed passwords, revocable tokens, rate-limited login, data export and deletion);
   - a start without rating: import a Netflix, IMDb or Letterboxd history, or get the models' cold-start picks;
   - explained recommendations, including "Why this pick?", the ranker's exact score split by signal (TreeSHAP);
+  - a **knowledge graph** of every film's directors, cast, writers, composers and studios (Wikidata): five
+    ranker features ("films by directors you like"), reasons that name the director, and credits on film pages;
+  - **calibrated** top picks (Steck, 2018): the list's genre mix follows the user's history;
   - natural-language search over each film's genres, viewer keywords and plot;
   - **new releases that keep coming:** films newer than the models' data (English and Hindi since 2023;
     Telugu, Tamil, Kannada and Malayalam since 2016) are found every day on Wikidata, recommended from their
@@ -84,7 +87,7 @@ five in bold are the live hybrid's generators.
 flowchart LR
     H["Liked films, in order<br/>(ratings ≥ 4, imports)"] --> G1[EASE] & G2[SASRec] & G3[Markov chain] & G4[iALS fold-in] & G5[MostPop]
     G1 & G2 & G3 & G4 & G5 --> C["Stage 1: top 40 of each<br/>≈ 123 candidates"]
-    C --> F["41 features per candidate"] --> L["Stage 2: LightGBM LambdaRank"]
+    C --> F["46 features per candidate (incl. directors, cast)"] --> L["Stage 2: LightGBM LambdaRank"]
     L --> M["Stage 3: MMR diversity (slider)"] --> O["Top picks + reasons<br/>+ TreeSHAP 'why'"]
 ```
 
@@ -139,8 +142,9 @@ flowchart LR
   - SASRec trained on *shuffled* histories loses 61% of its NDCG@10 and falls below EASE.
   - On Amazon this artifact is absent.
 - **The app's own models (MovieLens-32M, 2018–2023, 42,144 users, 8,487 films):**
-  - The hybrid it serves scores NDCG@10 **0.1293**, against 0.1115 for SASRec on the same 15,000 test users
-    (+15.9%, p = 1.3 × 10⁻⁸⁷, Wilcoxon with Holm correction).
+  - The hybrid it serves scores NDCG@10 **0.1321**, against 0.1115 for SASRec on the same 15,000 test users
+    (+18.5%, p = 6.6 × 10⁻¹⁰¹, Wilcoxon with Holm correction). Knowledge-graph features lifted it from 0.1293
+    (+15.9%); calibration then keeps each list's genre mix close to the user's for 0.3% of NDCG.
   - 48% of those users find a film they went on to like in its top ten.
   - New releases nobody has rated (3,146 at build time: 980 English, 183 Hindi, 464 Telugu, 741 Tamil,
     290 Kannada, 488 Malayalam; more are added daily) are recommended from their story: text mapped to iALS
@@ -206,6 +210,8 @@ uv run recsys export -c ml-32m            # bundle, incl. the crowd forecast (tr
 uv run recsys serving-eval -c ml-32m      # served hybrid vs its models, same users, Wilcoxon -> docs/results/ml-32m/serving/
 uv run recsys forecast -c ml-32m          # rebuild + evaluate the crowd forecast -> docs/results/ml-32m/forecast/
 uv run recsys newfilms -c ml-32m          # new releases, six languages, + their evaluation -> docs/results/ml-32m/newfilms/
+uv run recsys kg -c ml-32m                # directors, cast, crew from Wikidata -> the bundle's knowledge graph
+uv run recsys kg-ranker -c ml-32m         # retrain the ranker with it, paired test, calibration -> docs/results/ml-32m/kg/
 ```
 
 Runs are identified by a hash of their exact settings. `benchmark` skips anything already run with

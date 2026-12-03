@@ -316,7 +316,21 @@ def evaluate_serving(cfg: ExperimentConfig, split: Split, bundle_dir: Path) -> t
     models = {g: load_model(model_path(split, g, hashes[g], "trainval")) for g in generators}
     final = scorers_from_models(models, classes)
     _attach(final, trainval.matrix, seqs_tv)
-    ctx = Context(trainval.matrix, np.array([s[-1] if len(s) else -1 for s in seqs_tv]), genres, years, None)
+    # a ranker retrained with knowledge-graph features (`recsys kg-ranker`) needs the graph as well
+    manifest = json.loads((bundle_dir / "manifest.json").read_text(encoding="utf-8"))
+    entities = None
+    if any(n.startswith("kg_") for n in manifest["feature_names"]):
+        from recsys.serving.kg_ranker import load_kg
+
+        entities = load_kg(bundle_dir, split.item_ids)
+    ctx = Context(
+        trainval.matrix,
+        np.array([s[-1] if len(s) else -1 for s in seqs_tv]),
+        genres,
+        years,
+        None,
+        item_entities=entities,
+    )
     table = build_features(
         final,
         sampled,
@@ -324,7 +338,19 @@ def evaluate_serving(cfg: ExperimentConfig, split: Split, bundle_dir: Path) -> t
         n_candidates=int(serving.get("candidates_per_generator", 40)),
         targets=test_targets,
     )
-    S = score_matrix(table, load_ranker(bundle_dir), (split.n_users, split.n_items))
+    # exactly what is served: the bundle's calibration strength, if any, re-orders each top 10
+    strength = float(manifest.get("calibration", {}).get("lambda", 0.0))
+    reorder = None
+    if strength > 0 and genres is not None:
+        from recsys.hybrid.ranker import calibrated_order, genre_distributions, user_genre_distribution
+
+        P = genre_distributions(genres.toarray())
+        profiles = {int(u): user_genre_distribution(seqs_tv[u], P) for u in sampled}
+
+        def reorder(user, items, scores):
+            return calibrated_order(items, scores, P, profiles[user], strength, 10)
+
+    S = score_matrix(table, load_ranker(bundle_dir), (split.n_users, split.n_items), reorder=reorder, k=10)
     del table
     results = {
         "hybrid": evaluate(HybridScores(S), trainval.matrix, test_targets, ks=cfg.ks, item_features=genres)

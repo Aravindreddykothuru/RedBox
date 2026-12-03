@@ -98,6 +98,65 @@ def mmr_order(items: np.ndarray, relevance: np.ndarray, genres: np.ndarray, lam:
     return items[chosen]
 
 
+CALIBRATION_ALPHA = 0.01  # Steck's smoothing: q~ = (1 - alpha) q + alpha p keeps KL finite
+
+
+def genre_distributions(genres: np.ndarray) -> np.ndarray:
+    """p(g | film): each film's genres, equally weighted (rows sum to 1; a film without genres is 0)."""
+    g = np.asarray(genres, dtype=np.float64)
+    return g / np.maximum(g.sum(axis=1, keepdims=True), 1.0)
+
+
+def user_genre_distribution(history: np.ndarray, P: np.ndarray) -> np.ndarray:
+    """p(g | user): the average of the history's film distributions (all zero for an empty history)."""
+    if not len(history):
+        return np.zeros(P.shape[1])
+    p = P[np.asarray(history)].mean(axis=0)
+    return p / p.sum() if p.sum() > 0 else p
+
+
+def miscalibration(p: np.ndarray, q: np.ndarray, alpha: float = CALIBRATION_ALPHA) -> float:
+    """C_KL(p, q) = KL(p || q~) with q~ = (1 - alpha) q + alpha p (Steck, 2018): 0 when a list's genre
+    mix matches the user's history, larger as it drifts (e.g. all action for someone who is half drama)."""
+    mask = p > 0
+    if not mask.any():
+        return 0.0
+    qt = (1 - alpha) * q[mask] + alpha * p[mask]
+    return float((p[mask] * np.log(p[mask] / qt)).sum())
+
+
+def calibrated_order(
+    items: np.ndarray,
+    relevance: np.ndarray,
+    P: np.ndarray,
+    p: np.ndarray,
+    lam: float,
+    k: int,
+    alpha: float = CALIBRATION_ALPHA,
+) -> np.ndarray:
+    """Calibrated recommendations (Steck, RecSys 2018): greedily build the list that maximizes
+    (1 - lam) * (sum of relevance) - lam * C_KL(p, q(list)), so the list's genre mix q follows the user's
+    p. lam = 0 is the ranker's order; relevance is scaled to 0..1 per user first."""
+    if lam <= 0.0 or items.size <= 1 or not np.any(p > 0):
+        return items[np.argsort(-relevance, kind="stable")][:k]
+    rel = (relevance - relevance.min()) / (np.ptp(relevance) + 1e-9)
+    G = P[items]
+    mask = p > 0
+    pm, Gm = p[mask], G[:, mask]
+    total = np.zeros(int(mask.sum()))
+    available = np.ones(items.size, dtype=bool)
+    chosen: list[int] = []
+    for step in range(min(k, items.size)):
+        q = (total[None, :] + Gm) / (step + 1)  # the list's genre mix if each candidate were added
+        kl = (pm * np.log(pm / ((1 - alpha) * q + alpha * pm))).sum(axis=1)
+        gain = np.where(available, (1 - lam) * rel - lam * kl, -np.inf)
+        j = int(np.argmax(gain))
+        chosen.append(j)
+        available[j] = False
+        total += Gm[j]
+    return items[chosen]
+
+
 class HybridScores(Recommender):
     """Wraps precomputed hybrid scores so the shared evaluator can score them like any model.
     Non-candidates get -inf: the hybrid only ever recommends from its candidate set."""
@@ -127,18 +186,28 @@ def score_matrix(
     lam: float = 1.0,
     genres: np.ndarray | None = None,
     k: int = 20,
+    pred: np.ndarray | None = None,
+    reorder=None,
 ) -> sp.csr_matrix:
     """Ranker scores as a sparse (users x items) matrix; with lam < 1 the top-k of each user is
-    re-ordered by MMR (positions k..n keep the ranker's order below them)."""
-    pred = booster.predict(table.X, num_iteration=booster.best_iteration).astype(np.float32)
-    if lam < 1.0:
+    re-ordered by MMR, or by ``reorder(user, items, scores) -> top-k items`` (e.g. calibration);
+    positions k..n keep the ranker's order below them. ``pred``: the booster's scores, if computed."""
+    if pred is None:
+        pred = booster.predict(table.X, num_iteration=booster.best_iteration)
+    pred = np.asarray(pred, dtype=np.float32)
+    if lam < 1.0 and reorder is None:
         if genres is None:
             raise ValueError("MMR needs item genres")
+
+        def reorder(user, items, scores):
+            return mmr_order(items, scores, genres, lam, k)
+
+    if reorder is not None:
         pred = pred.copy()
         bounds = np.flatnonzero(np.diff(table.users)) + 1
         for idx in np.split(np.arange(table.users.size), bounds):
             items = table.items[idx]
-            picked = mmr_order(items, pred[idx], genres, lam, k)
+            picked = reorder(int(table.users[idx[0]]), items, pred[idx])
             pos = {it: r for r, it in enumerate(picked)}
             top = pred[idx].max()
             new = pred[idx] - (np.ptp(pred[idx]) + 1.0)  # everything below the MMR list...

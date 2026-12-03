@@ -94,7 +94,7 @@ after its training data ends.</p>
 
 <div class="grid4">
   <div class="stat"><b>11</b><span>collaborative-filtering algorithms implemented and compared under one fair protocol</span></div>
-  <div class="stat"><b>+15.9%</b><span>NDCG@10 of the served hybrid over the best single model (SASRec), p &lt; 10<sup>−86</sup></span></div>
+  <div class="stat"><b>+18.5%</b><span>NDCG@10 of the served hybrid over the best single model (SASRec), p &lt; 10<sup>−100</sup></span></div>
   <div class="stat"><b>48%</b><span>of test users find a film they went on to like in their top 10</span></div>
   <div class="stat"><b>≈0.3 s</b><span>per recommendation on a single CPU, recomputed live after every rating</span></div>
 </div>
@@ -328,7 +328,7 @@ without retraining; LightGCN cannot (a new user would need graph retraining), so
     <rect x="258" y="88" width="104" height="74" rx="8" fill="#f5f5f4" stroke="#555"/>
     <text x="310" y="110" font-weight="700">Stage 1</text><text x="310" y="125">top 40 of each</text><text x="310" y="139">→ ≈123 candidates</text><text x="310" y="153" fill="#555">(they overlap)</text>
     <rect x="392" y="88" width="96" height="74" rx="8" fill="#fff" stroke="#999"/>
-    <text x="440" y="113" font-weight="700">41 features</text><text x="440" y="128">per candidate</text><text x="440" y="143" fill="#555">scores, ranks,</text><text x="440" y="156" fill="#555">genres, recency…</text>
+    <text x="440" y="113" font-weight="700">46 features</text><text x="440" y="128">per candidate</text><text x="440" y="143" fill="#555">scores, ranks,</text><text x="440" y="156" fill="#555">genres, recency…</text>
     <rect x="516" y="88" width="88" height="74" rx="8" fill="#fbe9ec" stroke="#c8102e"/>
     <text x="560" y="110" font-weight="700">Stage 2</text><text x="560" y="125">LightGBM</text><text x="560" y="139">LambdaRank</text><text x="560" y="153" fill="#555">orders them</text>
     <rect x="630" y="70" width="86" height="56" rx="8" fill="#fff" stroke="#999"/>
@@ -352,7 +352,7 @@ without retraining; LightGCN cannot (a new user would need graph retraining), so
 A film counts as liked at 4 stars or more, or if you watched it and didn't rate it lower.</div></div>
 <div class="step"><div class="n">2</div><div><b>Stage 1: candidates.</b> Each of the five generators scores all 8,487 films for you, and its 40 best unseen films
 become candidates. They overlap, so the union is about <b>123 films</b>. This set contains 43.8% of the films test users actually liked next, which is the ceiling for any ranker.</div></div>
-<div class="step"><div class="n">3</div><div><b>Describe each candidate with 41 features:</b> each generator's normalised score, rank and “in its top 40”; how many
+<div class="step"><div class="n">3</div><div><b>Describe each candidate with 46 features:</b> each generator's normalised score, rank and “in its top 40”; how many
 generators agree; popularity, and popularity relative to your usual taste; similarity to the last film you liked; release year and 18 genres;
 how well the genres match your profile; how long your history is.</div></div>
 <div class="step"><div class="n">4</div><div><b>Stage 2: rank.</b> A LightGBM model trained with <b>LambdaRank</b> (which optimises NDCG directly) orders the candidates.
