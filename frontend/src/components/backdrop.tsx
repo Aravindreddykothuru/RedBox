@@ -35,7 +35,7 @@ export function Backdrop({ variant = "hero", image }: { variant?: keyof typeof O
       ) : (
         // eslint-disable-next-line @next/next/no-img-element -- a pre-sized local WebP
         <img
-          src="/hero/cinema.webp"
+          src="/hero/cinema-red-box.webp"
           alt=""
           width={1376}
           height={629}

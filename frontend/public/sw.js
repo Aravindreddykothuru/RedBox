@@ -1,9 +1,10 @@
 // Red Box service worker: makes the site installable and keeps it usable on a bad connection.
 // - pages: always from the network (recommendations must be fresh); offline.html when there is none;
-// - Next's hashed build files, icons and hero images: cached on first use (they never change at a URL).
+// - Next's hashed build files, icons and hero images: cached on first use (they never change at a URL:
+//   a changed hero image gets a new file name).
 // The API is never cached here; its posters carry a year-long Cache-Control header, so the browser's own
 // cache keeps them.
-const CACHE = "redbox-v1";
+const CACHE = "redbox-v2"; // bump when a file under /hero/ or /icons/ changes: activate drops old caches
 const PRECACHE = ["/offline.html", "/icons/icon-192.png"];
 
 self.addEventListener("install", (event) => {

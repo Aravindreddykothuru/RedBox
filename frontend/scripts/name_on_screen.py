@@ -1,4 +1,4 @@
-"""Project the RED BOX wordmark onto the lit cinema screen in public/hero/cinema.webp.
+"""Project the RED BOX wordmark onto the lit cinema screen: public/hero/cinema-red-box.webp.
 
 The screen's four edges are found where the brightness jumps and fitted as lines; the corners are where
 they meet. The word is set in the site's wordmark style (Geist, weight 800, tracking -0.04em, #d6283b)

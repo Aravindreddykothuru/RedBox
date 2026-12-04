@@ -108,7 +108,7 @@ another brand's logo, typeface, exact red, copy or artwork.
   - Each image is shown whole at its own shape, never cropped.
   - The stills were supplied by the project author for the local demo, and the rights belong to their owners.
     Replace them with licensed artwork, for example TMDB posters with attribution, before any public deployment.
-- **Scene image:** `public/hero/cinema.webp`, an empty cinema with a lit screen, sits behind the home
+- **Scene image:** `public/hero/cinema-red-box.webp`, an empty cinema with RED BOX on its lit screen, sits behind the home
   billboard and the film header. It was AI-generated with Google Gemini, then cropped and converted to WebP.
 - **Charts:** one series per chart, with the hybrid highlighted. The colours pass a colour-vision-deficiency
   check against the dark surface, and every chart has a table view.
