@@ -57,6 +57,12 @@ How `local` accounts are protected:
 | `GET /movies/trending?k=` | what the hybrid predicts many viewers will watch next (the crowd forecast in `forecast.npz`, built by `recsys forecast`); public |
 | `GET /movies/{id}` | details, keywords, rating statistics, plus your rating and watchlist status |
 | `GET /movies/{id}/similar?mode=cf\|content` | liked by the same viewers / similar story and themes |
+| `GET /movies/{id}/versions` | the film's language and its versions in other languages (remakes and originals); public |
+| `GET /bridge/languages` · `GET /recommendations/bridge?language=&k=` | your taste, in another language: that language's films for your history, versions of films you liked first; no language = the biggest one you rarely watch |
+| `GET /recommendations/whatif/{id}` | "what if?": the film's rank again without each of your liked films most likely to matter (404 when it is not among your candidates) |
+| `POST /recommendations/steer` | your picks turned: `more`/`less` (movie ids), `era` and `popularity` in [-1, 1], `genres_up`/`genres_down`; nothing is saved |
+| `GET /me/taste` | your taste profile: genres, directors, actors, languages, decades, how mainstream |
+| `GET /private/model.json` · `GET /private/factors.bin` | private mode: the iALS model for the browser to recommend on its own (public, cached a day) |
 | `GET /search/semantic?q=` | natural-language search |
 | `PUT /ratings/{id}` · `DELETE /ratings/{id}` · `GET /me/ratings` | rate (0.5–5 stars, half steps), un-rate, list |
 | `PUT/DELETE /watchlist/{id}` · `GET /me/watchlist` | watchlist |

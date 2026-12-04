@@ -174,3 +174,71 @@ class Health(BaseModel):
     models: list[str]
     semantic_search: bool = False
     serving_test_metrics: dict[str, float]
+
+
+# ---- beyond today's apps: versions and the taste bridge, "what if", steering, private mode
+
+
+class FilmVersion(BaseModel):
+    title: str
+    year: int | None = None
+    language: str | None = None
+    movie_id: int | None = Field(None, description="the version's id when Red Box has it")
+    url: str | None = Field(None, description="its Wikipedia article (via Wikidata) when Red Box does not")
+
+
+class VersionsOut(BaseModel):
+    language: str | None = Field(None, description="this film's original language")
+    versions: list[FilmVersion] = Field(description="remakes and originals in other languages")
+
+
+class LanguageCount(BaseModel):
+    language: str
+    films: int
+
+
+class BridgeOut(BaseModel):
+    language: str | None = Field(None, description="the language shown")
+    languages: list[LanguageCount] = Field(description="languages with enough films to bridge to")
+    items: list[Recommendation]
+
+
+class WhatIfPart(BaseModel):
+    movie: Movie = Field(description="a film you liked")
+    rank: int | None = Field(description="this film's rank without it (None: no longer among your picks)")
+
+
+class WhatIfOut(BaseModel):
+    rank: int = Field(description="the film's rank among your candidates now")
+    candidates: int
+    without: list[WhatIfPart] = Field(description="biggest effect first")
+
+
+class SteerIn(BaseModel):
+    more: list[int] = Field(default=[], max_length=10, description="movie ids: more like these")
+    less: list[int] = Field(default=[], max_length=10, description="movie ids: less like these")
+    era: float = Field(0.0, ge=-1.0, le=1.0, description="-1 older, +1 newer")
+    popularity: float = Field(0.0, ge=-1.0, le=1.0, description="-1 more niche, +1 more popular")
+    genres_up: list[str] = Field(default=[], max_length=10)
+    genres_down: list[str] = Field(default=[], max_length=10)
+    k: int = Field(20, ge=1, le=50)
+
+
+class TasteShare(BaseModel):
+    name: str
+    share: float
+
+
+class TastePerson(BaseModel):
+    name: str
+    films: int
+
+
+class TasteOut(BaseModel):
+    films: int
+    genres: list[TasteShare]
+    directors: list[TastePerson]
+    actors: list[TastePerson]
+    languages: list[TasteShare]
+    decades: list[TasteShare]
+    mainstream: float | None = Field(None, description="0 = very niche, 1 = very mainstream")

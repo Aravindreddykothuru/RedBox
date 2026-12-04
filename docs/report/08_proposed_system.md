@@ -291,3 +291,45 @@ Collaborative filtering knows nothing about what a film is *about*. A small cont
 | MMR with a user-facing λ | fixed diversity | the right accuracy–variety balance is personal; Section 11.5 quantifies it |
 | History-only generators in the app | include LightGCN | instant updates for new users at no measured accuracy cost |
 | Viewer keywords + MiniLM via ONNX | TMDB-only text, or a PyTorch encoder | free, available without any API key, and keeps the server image small |
+
+## 8.8 Beyond today's streaming apps
+
+Four features that common streaming apps do not offer (`recsys/serving/beyond.py`, `backend/app/api/beyond.py`).
+They reuse the trained models; none of them needs new training.
+
+**1. The same story in other languages, and your taste in another language.**
+- **Versions.** Wikidata's "based on" (P144) and "derivative work" (P4969) links, plus remakes named in
+  Wikipedia's summaries ("remake of the 2013 Malayalam film *Drishyam*"), are joined into groups of one
+  story told in several languages (union-find). A derived film that names more than one original (a
+  parody or mash-up) never joins a group. 509 films have versions; 286 of their links lead to films the app has.
+- **The taste bridge.** iALS places films of every language in one taste space, so a viewer's history
+  points at the films they would like in a language they rarely watch. Versions of films they liked come
+  first ("the Tamil version of *Drishyam*, which you liked"), then that language's films nearest their
+  taste. By default the API bridges to the largest language the viewer rarely watches (under 20% of their
+  history).
+
+**2. "What if?": counterfactual explanations.** The template reason (Section 8.4) names a liked film
+that is *similar* to the pick; it does not show that this film *caused* it. "What if?" runs the ranker again
+without each of the 12 liked films most likely to matter (the 9 most similar to the pick by co-watching,
+and the latest 3),
+and reports the pick's new rank each time, biggest drop first. The film whose removal moves the pick most
+is the explanation. It is checked, not guessed.
+
+**3. Steering ("Tune my picks").**
+- **The profile.** The viewer sees what Red Box thinks their taste is: genre shares, recurring directors
+  and actors (knowledge graph), languages, decades, and how mainstream their films are (popularity
+  percentile).
+- **The controls.** The viewer can turn the list: more or less like chosen films, newer or older, more
+  popular or more niche, genres up or down. The ranker's scores are standardised and shifted:
+  score = z(ranker) + 2·sim(more) − 2·sim(less) + era·z(year) + popularity·z(log popularity) ± 0.8 per genre.
+  Similarity is half collaborative (item–item) and half text. Films like the chosen ones join the candidates.
+- **Nothing is stored.** The usual recommendations do not change.
+
+**4. Private mode.** Recommendations computed on the viewer's own device.
+- **The download.** The browser downloads the iALS model once: every film's 64 factors (float32) and the
+  fold-in's Gram matrix G = QᵀQ + reg·I.
+- **The computation.** The browser computes the same fold-in as the server,
+  u = (G + α Q_hᵀQ_h)⁻¹ (1 + α) Σ Q_h, with a Cholesky solve, then scores every film with Q·u.
+- **What stays on the device.** The liked films stay in the browser's storage and are never sent.
+  Posters are off by default, because loading one asks the server for it.
+- **The cost.** iALS alone reaches 61% of the hybrid's NDCG@10 (0.0810 against 0.1321).

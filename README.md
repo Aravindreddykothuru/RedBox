@@ -24,6 +24,16 @@ Red Box has three parts:
   - **where to watch** on every film page: the services that stream, rent or sell it in your country
     (JustWatch's data via TMDB, with a free key; else the film's pages on Netflix, Prime Video, JioHotstar,
     Apple TV and Google Play from Wikidata), each a link that opens the service;
+  - **four things other streaming apps do not offer** (report Sections 8.8 and 11.17):
+    - *the same story in other languages:* a film's remakes and originals (Wikidata and Wikipedia), and a
+      home row of films in a language you rarely watch, matched to your taste (+21.7% NDCG@10 over that
+      language's most popular films);
+    - *"what if?"*: the ranker is run again without each of your films, to show which one really caused a
+      pick (it moves the pick 94% of the time, against 75% for the "Because you liked X" film);
+    - *tune my picks:* see your taste profile and turn it (more or less like a film, newer or older, more
+      popular or more niche, genres up or down), with the list following live;
+    - *private mode:* recommendations computed in your browser from a 3 MB model; the films you like
+      never leave the device;
   - an online A/B test with live click-through metrics;
   - a Model Lab and a results dashboard;
   - English, Telugu and Hindi, and an installable phone app (PWA).
@@ -212,6 +222,8 @@ uv run recsys forecast -c ml-32m          # rebuild + evaluate the crowd forecas
 uv run recsys newfilms -c ml-32m          # new releases, six languages, + their evaluation -> docs/results/ml-32m/newfilms/
 uv run recsys kg -c ml-32m                # directors, cast, crew from Wikidata -> the bundle's knowledge graph
 uv run recsys kg-ranker -c ml-32m         # retrain the ranker with it, paired test, calibration -> docs/results/ml-32m/kg/
+uv run recsys versions -c ml-32m          # films' languages and versions in other languages -> the bundle
+uv run recsys beyond-eval -c ml-32m       # taste bridge, "what if", steering, private mode -> docs/results/ml-32m/beyond/
 ```
 
 Runs are identified by a hash of their exact settings. `benchmark` skips anything already run with

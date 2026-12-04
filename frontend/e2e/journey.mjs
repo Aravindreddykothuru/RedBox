@@ -96,7 +96,8 @@ try {
     const p2 = await ctx.newPage(); // a new tab plays it again
     await p2.goto(BASE, { waitUntil: "commit" });
     await p2.getByTestId("intro").waitFor({ state: "visible" });
-    await p2.waitForTimeout(500);
+    // a key skips it once the page has hydrated (0.5 to 1.5 s in); a fixed wait raced that
+    await p2.locator('[data-testid="intro"][data-skippable]').waitFor({ timeout: 5000 });
     const skipAt = Date.now();
     await p2.keyboard.press("Escape");
     await p2.getByTestId("intro").waitFor({ state: "detached", timeout: 1500 });
@@ -174,7 +175,7 @@ try {
   await shot("05-home-diverse");
 
   // movie page
-  await firstRow.locator("a").first().click();
+  await firstRow.locator('a[href^="/movie/"]').first().click();
   await page.waitForURL("**/movie/**");
   await page.getByText("Why it's here").waitFor();
   // "Why this pick?": the ranker's score split by signal (TreeSHAP)
@@ -395,6 +396,111 @@ try {
   await page.getByRole("button", { name: "English" }).click();
   await page.getByText("Top picks for you").waitFor();
   step("language switch: Telugu and back to English");
+
+  // ---- what today's apps do not do (serving/beyond.py) ----
+  // 1. a film's versions in other languages: The Departed is a remake of Infernal Affairs (both in Red Box)
+  await page.goto(`${BASE}/movie/48516`);
+  const versions = page.locator('section[aria-labelledby="versions-title"]');
+  await versions.waitFor({ timeout: 20000 });
+  const versionLinks = await versions.locator("a").allTextContents();
+  if (!versionLinks.some((v) => v.includes("Infernal Affairs"))) problems.push(`The Departed's versions: ${versionLinks.join(" | ")}`);
+  step(`other versions of The Departed: ${versionLinks.join(" | ")}`);
+  // 2. "what if": the top pick's rank again without each liked film
+  await page.goto(`${BASE}/home`);
+  await page.getByText("Top picks for you").waitFor({ timeout: 20000 });
+  await page.locator('section[aria-label="Top picks for you"] a[href^="/movie/"]').first().click();
+  await page.waitForURL("**/movie/**");
+  const whatIf = page.locator('section[aria-labelledby="whatif-title"]');
+  await whatIf.getByRole("button", { name: "Which of your films caused this?" }).click({ timeout: 20000 });
+  await whatIf.getByText(/^Without /).first().waitFor({ timeout: 60000 });
+  const whatIfLead = await whatIf.locator("p.text-base").textContent();
+  step(`what if: ${whatIfLead}`);
+  await whatIf.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, -120));
+  await shot("19-what-if");
+  // 3. the taste bridge: films in a language this viewer rarely watches, and the language picker
+  await page.goto(`${BASE}/home`);
+  const bridgeHeading = page.getByRole("heading", { name: /^Your taste, in / });
+  await bridgeHeading.waitFor({ timeout: 30000 });
+  const bridgeLang = (await bridgeHeading.textContent()).replace("Your taste, in ", "");
+  const bridgeRow = page.locator(`section[aria-label="Your taste, in ${bridgeLang}"]`);
+  const bridgeTitles = await bridgeRow.locator("p[data-film-title]").allTextContents();
+  if (bridgeTitles.length < 10) problems.push(`only ${bridgeTitles.length} films in the ${bridgeLang} bridge`);
+  step(`your taste, in ${bridgeLang}: ${bridgeTitles.slice(0, 4).join(" | ")}`);
+  const picker = page.getByRole("radiogroup", { name: "Show films in" });
+  const other = (await picker.getByRole("radio").allTextContents()).find((l) => l !== bridgeLang);
+  if (other) {
+    await picker.getByRole("radio", { name: other, exact: true }).click();
+    const otherRow = page.locator(`div[aria-busy="false"] > section[aria-label="Your taste, in ${other}"]`);
+    await otherRow.waitFor({ timeout: 30000 });
+    step(`your taste, in ${other}: ${(await otherRow.locator("p[data-film-title]").allTextContents()).slice(0, 4).join(" | ")}`);
+    await otherRow.evaluate((el) => {
+      el.scrollIntoView({ block: "start" });
+      window.scrollBy(0, -96);
+    });
+    await page.waitForTimeout(800);
+    await shot("20-bridge");
+  }
+  // 4. steering: the taste profile, then "newer" moves the list's years up and a genre turned up shows more of it
+  await page.goto(`${BASE}/tune`);
+  await page.getByRole("heading", { name: "Your taste, as Red Box sees it" }).waitFor({ timeout: 20000 });
+  const steerOnce = async (change) => {
+    const res = page.waitForResponse((r) => r.url().includes("/recommendations/steer") && r.request().method() === "POST");
+    await change();
+    return (await res).json();
+  };
+  const plain = await steerOnce(() => page.reload());
+  const meanYear = (films) => films.reduce((s, f) => s + (f.year ?? 0), 0) / films.length;
+  const newer = await steerOnce(() =>
+    page.getByRole("slider", { name: "Era" }).evaluate((el) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      set.call(el, "1");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }),
+  );
+  if (!(meanYear(newer) > meanYear(plain))) problems.push(`"newer" did not move the years: ${meanYear(plain)} -> ${meanYear(newer)}`);
+  const share = (films, g) => films.filter((f) => f.genres.includes(g)).length / films.length;
+  const dramas = await steerOnce(() => page.getByRole("button", { name: /^Drama: / }).click());
+  if (!(share(dramas, "Drama") >= share(newer, "Drama"))) problems.push("turning Drama up showed fewer dramas");
+  step(
+    `tune: mean year ${meanYear(plain).toFixed(0)} -> ${meanYear(newer).toFixed(0)} (newer); dramas ${Math.round(share(newer, "Drama") * 100)}% -> ${Math.round(share(dramas, "Drama") * 100)}%`,
+  );
+  await page.waitForTimeout(1200);
+  await settlePosters();
+  await shot("21-tune", true);
+
+  // private mode, in a fresh browser with no account: after the model downloads, liking films sends nothing
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await ctx.newPage();
+    p.on("pageerror", (e) => problems.push(`pageerror (private): ${e.message}`));
+    await p.goto(`${BASE}/private`);
+    await p.getByTestId("private-ready").waitFor({ timeout: 60000 });
+    const after = [];
+    p.on("request", (r) => {
+      if (!r.url().startsWith(BASE)) after.push(r.url());
+    });
+    for (const q of ["toy story", "matrix", "spirited away"]) {
+      await p.getByRole("searchbox", { name: "Find a film you like" }).fill(q);
+      await p.getByTestId("private-search-results").getByRole("button").first().click();
+    }
+    const privatePicks = p.getByTestId("private-picks").locator("p[data-film-title]");
+    await privatePicks.first().waitFor();
+    const privateTitles = await privatePicks.allTextContents();
+    if (privateTitles.length < 10) problems.push(`only ${privateTitles.length} private picks`);
+    if (after.length) problems.push(`private mode sent ${after.length} requests after the model loaded: ${after.slice(0, 3).join(" ")}`);
+    step(`private mode (nothing sent): ${privateTitles.slice(0, 5).join(" | ")}`);
+    await p.waitForTimeout(600);
+    await p.screenshot({ path: join(SHOTS, "22-private.png"), fullPage: true });
+    await p.reload();
+    await privatePicks.first().waitFor({ timeout: 60000 });
+    const again = await privatePicks.allTextContents();
+    if (again.join() !== privateTitles.join()) problems.push("private picks changed after a reload");
+    await p.getByRole("button", { name: "Clear my private data" }).click();
+    if ((await p.evaluate(() => localStorage.getItem("redbox.private"))) !== null) problems.push("private data not cleared");
+    step("private mode: kept on this device across a reload, then cleared");
+    await ctx.close();
+  }
 
   // phone width
   await page.setViewportSize({ width: 390, height: 844 });

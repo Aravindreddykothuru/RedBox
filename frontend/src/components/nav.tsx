@@ -127,6 +127,12 @@ export function Nav() {
                     <MenuLink href="/group" onClick={close}>
                       {t("nav.together")}
                     </MenuLink>
+                    <MenuLink href="/tune" onClick={close}>
+                      {t("nav.tune")}
+                    </MenuLink>
+                    <MenuLink href="/private" onClick={close}>
+                      {t("nav.private")}
+                    </MenuLink>
                     {session.isAdmin ? (
                       <MenuLink href="/ops" onClick={close}>
                         {t("nav.ops")}

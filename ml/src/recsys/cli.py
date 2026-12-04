@@ -717,6 +717,69 @@ def kg(
     typer.echo(f"knowledge graph added to {target}: {info}")
 
 
+@app.command()
+def versions(
+    config: ConfigOpt = "ml-32m",
+    bundle: Annotated[str, typer.Option(help="Bundle folder (default: data/bundles/<dataset>)")] = "",
+) -> None:
+    """Every film's original language and its versions in other languages (remakes, originals), from
+    Wikidata and the Wikipedia summaries -> <bundle>/film_languages.parquet and versions.parquet."""
+    from pathlib import Path
+
+    from recsys.data.versions import add_versions_to_bundle
+    from recsys.experiments.config import ExperimentConfig
+    from recsys.paths import data_dir
+
+    _setup_logging()
+    cfg = ExperimentConfig.load(config)
+    target = Path(bundle) if bundle else data_dir() / "bundles" / cfg.dataset
+    info = add_versions_to_bundle(target, cfg.dataset)
+    typer.echo(f"languages and versions added to {target}: {info}")
+
+
+@app.command("beyond-eval")
+def beyond_eval(
+    config: ConfigOpt = "ml-32m",
+    bundle: Annotated[str, typer.Option(help="Bundle folder (default: data/bundles/<dataset>)")] = "",
+    users: Annotated[int, typer.Option(help="Viewers for the what-if and steering checks")] = 200,
+    readme_only: Annotated[bool, typer.Option(help="Only rewrite README.md from the saved tables")] = False,
+) -> None:
+    """Measure the taste bridge, "what if" explanations, steering and private mode (serving/beyond.py)
+    -> docs/results/<dataset>/beyond/."""
+    import gc
+    from pathlib import Path
+
+    from recsys.experiments.config import ExperimentConfig
+    from recsys.experiments.runner import load_split
+    from recsys.paths import data_dir, results_docs_dir
+    from recsys.serving import beyond_eval as be
+    from recsys.serving.engine import Engine
+
+    _setup_logging()
+    cfg = ExperimentConfig.load(config)
+    target = Path(bundle) if bundle else data_dir() / "bundles" / cfg.dataset
+    out = results_docs_dir(cfg.dataset, "beyond")
+    out.mkdir(parents=True, exist_ok=True)
+    if readme_only:
+        typer.echo(be.write_readme(out, cfg.dataset, cfg.source.stem))
+        return
+    bridge = be.evaluate_bridge(cfg, load_split(cfg), target)
+    bridge.to_csv(out / "bridge.csv", index=False)
+    gc.collect()
+    engine = Engine(target)
+    whatif = be.evaluate_whatif(engine, n_users=users)
+    whatif.to_csv(out / "whatif.csv", index=False)
+    steering = be.evaluate_steering(engine, n_users=max(users // 2, 20))
+    steering.to_csv(out / "steering.csv", index=False)
+    size = be.private_mode_size(engine)
+    (out / "private.json").write_text(__import__("json").dumps(size, indent=2), encoding="utf-8")
+    be.write_readme(out, cfg.dataset, cfg.source.stem)
+    typer.echo(bridge.round(4).to_string(index=False))
+    typer.echo(whatif.round(3).to_string(index=False))
+    typer.echo(steering.round(3).to_string(index=False))
+    typer.echo(f"private mode: {size} -> {out}")
+
+
 @app.command("kg-ranker")
 def kg_ranker(
     config: ConfigOpt = "ml-32m",

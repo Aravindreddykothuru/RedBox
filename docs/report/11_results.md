@@ -482,7 +482,66 @@ KL(p ‖ q̃) between the genre mix of a user's history and that of their top 10
 
 ---
 
-## 11.17 Summary
+## 11.17 Beyond today's apps: language bridge, "what if", steering, private mode
+
+The methods are in Section 8.8. Reproduce with `recsys versions` then `recsys beyond-eval -c ml-32m`; results
+in `docs/results/ml-32m/beyond/`.
+
+**The taste bridge.**
+- **The test.** It uses the test users of the export (the same sampled users and seed) whose history is under 20% in a
+  language L, but who went on to like a film in L in the test split. No model saw that split.
+- **The ranking.** All of L's films are ranked (the 8 non-English languages with at least 50 films in MovieLens; 9,346
+  user–language pairs).
+
+| Ranking a language's films for viewers who rarely watch it | NDCG@10 | Hit@10 |
+|---|---:|---:|
+| **Taste bridge (iALS taste space)** | **0.434** | **69.5%** |
+| The language's most popular films | 0.357 | 57.9% |
+| Random | 0.031 | 8.5% |
+
+- **+21.7% NDCG@10 over popularity:** the bridge wins in 7 of 8 languages, most in German (0.478 against
+  0.343) and Spanish (0.375 against 0.246).
+- **Where popularity is enough:** Korean, where it loses (0.642 against 0.703), and Hindi, a tie (0.628
+  against 0.621). Both have few films in MovieLens, and the few famous ones are what most viewers try first.
+
+**"What if?" explanations.**
+- **The test.** Each of 200 sampled viewers' top pick. The ranker is run again without the film that each
+  explanation names.
+- **The measure.** A faithful explanation names a film whose absence moves the pick.
+
+| Explanation of the top pick | Pick leaves the top 10 | No effect | Median rank after |
+|---|---:|---:|---:|
+| **Counterfactual ("what if")** | **41.5%** | **6.0%** | **8** |
+| Template ("Because you liked X"), 157 picks it covers | 28.7% | 24.8% | 3 |
+| A random liked film | 1.5% | 74.0% | 1 |
+
+- **The film the template names often does not matter:** for a quarter of the picks, the pick stays where
+  it was without that film.
+- **The counterfactual's film moves the pick 94% of the time:** in 41.5% of cases, out of the top 10.
+
+**Steering.** For 100 sampled viewers, each control is applied alone and compared with the plain list:
+
+| Control | Change in the top 10 |
+|---|---:|
+| Newer (era +1) | mean year +9.4 years |
+| Older (era −1) | mean year −22.6 years |
+| More popular / more niche | popularity percentile +5.5 / −8.2 points |
+| Drama up | share of dramas +39 points |
+| More like a liked film | similarity to it +0.021 |
+
+- **Each control moves the list the way its label says.** Era and genre move it most. Popularity moves it
+  least, because the ranker's picks are already popular.
+- **"More like" is a nudge, not a takeover.** The rest of the viewer's taste still counts.
+
+**Private mode.**
+- **The download.** 219 KB of film data (gzip) and 2.9 MB of factors for 11,634 films, once, then cached
+  by the browser.
+- **The computation.** The fold-in and the scoring of every film take a few milliseconds in the browser.
+- **The check.** The end-to-end test confirms that no request leaves the page after the model has loaded.
+
+---
+
+## 11.18 Summary
 
 | Research question | Finding |
 |---|---|
@@ -497,3 +556,6 @@ KL(p ‖ q̃) between the genre mix of a user's history and that of their top 10
 | New films nobody has rated | Text mapped to iALS factors: hit@10 18.9% on films treated as new, against 5.0% for content alone and 31.2% for the true factors |
 | New films learning from ratings | NDCG@10 0.080 with the story's guess, 0.100 after about 30 likes, 0.125 for a fully trained film |
 | Trending and new users | An ML forecast (the hybrid run for 4,000 viewers) beats popularity: trending NDCG@10 0.961 vs 0.537; new-user hit@10 17.2% vs 10.3% |
+| Taste bridge (other languages) | Ranking a rarely watched language's films by taste: NDCG@10 0.434 vs 0.357 for its most popular films (+21.7%) |
+| "What if" explanations | The counterfactual's film knocks the pick out of the top 10 in 41.5% of cases vs 28.7% for the template's; the template's film has no effect 24.8% of the time |
+| Steering and private mode | Each control moves the list as labelled (newer: +9.4 years; Drama up: +39 points); private mode runs in the browser from a 3.1 MB download, at 61% of the hybrid's accuracy |

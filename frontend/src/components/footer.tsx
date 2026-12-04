@@ -14,6 +14,8 @@ const COLUMNS: { label: Key; href: string; external?: boolean }[][] = [
     { label: "nav.myList", href: "/library" },
     { label: "nav.together", href: "/group" },
     { label: "nav.import", href: "/import" },
+    { label: "nav.tune", href: "/tune" },
+    { label: "nav.private", href: "/private" },
   ],
   [
     { label: "nav.account", href: "/account" },

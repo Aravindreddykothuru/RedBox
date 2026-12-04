@@ -35,7 +35,8 @@ export function useMyRatings() {
 
 /** Everything personal changes after a rating: recommendations, feed, lab, profile, ratings. */
 function invalidatePersonal(qc: ReturnType<typeof useQueryClient>) {
-  for (const key of ["recs", "feed", "lab", "profile", "my-ratings", "movie", "seeds", "why", "new-films"]) {
+  const keys = ["recs", "feed", "lab", "profile", "my-ratings", "movie", "seeds", "why", "new-films", "bridge", "whatif", "taste", "steer"];
+  for (const key of keys) {
     qc.invalidateQueries({ queryKey: [key] });
   }
 }

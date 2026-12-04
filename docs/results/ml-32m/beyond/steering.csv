@@ -1,0 +1,7 @@
+control,mean change vs the plain list,viewers
+newer (era +1): mean year,9.368222222222235,100
+older (era -1): mean year,-22.619444444444454,100
+more popular: popularity percentile,0.05530815460758896,100
+more niche: popularity percentile,-0.08165578600047137,100
+Drama up: share of dramas,0.3930000066757202,100
+more like a liked film: similarity to it,0.0207490473985672,100

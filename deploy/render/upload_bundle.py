@@ -1,15 +1,16 @@
 """Send model changes to the live API: upload bundle files to the private Hugging Face dataset that
 Render's start.py downloads from, then restart the Render service (Manual Deploy > Restart service).
 
-    uv run --project backend python deploy/render/upload_bundle.py            # the knowledge-graph update
+    uv run --project backend python deploy/render/upload_bundle.py            # the latest model update
     uv run --project backend python deploy/render/upload_bundle.py --all      # the whole bundle
 
 It asks for a Hugging Face token with WRITE access (huggingface.co > Settings > Access Tokens > Create new
 token > Write). What you paste stays hidden, is used for this upload only, and is never saved: your
 Hugging Face login on this computer is left as it is. (`--use-login` uses that login instead.)
 
-By default only the files the knowledge-graph ranker and calibration change are sent (a few MB), not the
-whole ~550 MB bundle.
+By default only the files the latest updates change are sent (a few MB), not the whole ~550 MB bundle:
+the knowledge-graph ranker and calibration, and the films' languages and versions in other languages
+(the taste bridge).
 """
 
 from __future__ import annotations
@@ -20,11 +21,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "aravindreddy111/redbox-bundle"
-KG_UPDATE = [
+UPDATE = [
     "kg.npz",
     "kg_entities.parquet",
     "ranker.txt",
     "ranker_base.txt",
+    "film_languages.parquet",
+    "versions.parquet",
     "manifest.json",
 ]
 
@@ -36,18 +39,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--bundle", default=str(ROOT / "data" / "bundles" / "ml-32m"))
     parser.add_argument("--repo", default=REPO)
-    parser.add_argument(
-        "--all", action="store_true", help="upload the whole bundle folder"
-    )
-    parser.add_argument(
-        "--use-login", action="store_true", help="use the saved Hugging Face login"
-    )
+    parser.add_argument("--all", action="store_true", help="upload the whole bundle folder")
+    parser.add_argument("--use-login", action="store_true", help="use the saved Hugging Face login")
     args = parser.parse_args()
     bundle = Path(args.bundle)
-    missing = [f for f in KG_UPDATE if not (bundle / f).exists()]
+    missing = [f for f in UPDATE if not (bundle / f).exists()]
     if missing and not args.all:
         raise SystemExit(
-            f"missing in {bundle}: {missing} (run `recsys kg` and `recsys kg-ranker` first)"
+            f"missing in {bundle}: {missing} "
+            "(run `recsys kg`, `recsys kg-ranker` and `recsys versions` first)"
         )
 
     token = None
@@ -65,9 +65,7 @@ def main() -> None:
             "Hugging Face did not accept that token. Copy it again from huggingface.co > "
             "Settings > Access Tokens and rerun."
         ) from None
-    print(
-        f"Signed in to Hugging Face as {who.get('name')}. Uploading to {args.repo} ..."
-    )
+    print(f"Signed in to Hugging Face as {who.get('name')}. Uploading to {args.repo} ...")
     try:
         if args.all:
             commit = api.upload_folder(
@@ -78,15 +76,12 @@ def main() -> None:
                 ignore_patterns=[".revision", ".cache/*", "*.part"],
             )
         else:
-            operations = [
-                CommitOperationAdd(path_in_repo=f, path_or_fileobj=str(bundle / f))
-                for f in KG_UPDATE
-            ]
+            operations = [CommitOperationAdd(path_in_repo=f, path_or_fileobj=str(bundle / f)) for f in UPDATE]
             commit = api.create_commit(
                 repo_id=args.repo,
                 repo_type="dataset",
                 operations=operations,
-                commit_message="Knowledge-graph ranker and calibration",
+                commit_message="Model update: " + ", ".join(UPDATE),
             )
     except HfHubHTTPError as e:
         status = getattr(getattr(e, "response", None), "status_code", None)
@@ -97,9 +92,7 @@ def main() -> None:
         raise
     print("Done: the new model files are uploaded.")
     print(f"  {getattr(commit, 'commit_url', commit)}")
-    print(
-        "Last step: restart the API on Render (redbox-api > Manual Deploy > Restart service)."
-    )
+    print("Last step: restart the API on Render (redbox-api > Manual Deploy > Restart service).")
 
 
 if __name__ == "__main__":

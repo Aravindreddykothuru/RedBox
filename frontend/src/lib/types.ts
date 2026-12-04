@@ -115,3 +115,48 @@ export type WatchInfo = {
   trailer_url: string;
   checked_at: string | null;
 };
+
+// serving/beyond.py: versions in other languages, the taste bridge, "what if", steering, private mode
+export type FilmVersion = {
+  title: string;
+  year: number | null;
+  language: string | null;
+  movie_id: number | null; // in Red Box
+  url: string | null; // its Wikipedia article when Red Box does not have it
+};
+export type VersionsOut = { language: string | null; versions: FilmVersion[] };
+export type LanguageCount = { language: string; films: number };
+export type BridgeOut = { language: string | null; languages: LanguageCount[]; items: Recommendation[] };
+export type WhatIfOut = {
+  rank: number;
+  candidates: number;
+  without: { movie: Movie; rank: number | null }[]; // biggest effect first; null: out of your picks
+};
+export type SteerIn = {
+  more: number[];
+  less: number[];
+  era: number;
+  popularity: number;
+  genres_up: string[];
+  genres_down: string[];
+  k: number;
+};
+export type TasteOut = {
+  films: number;
+  genres: { name: string; share: number }[];
+  directors: { name: string; films: number }[];
+  actors: { name: string; films: number }[];
+  languages: { name: string; share: number }[];
+  decades: { name: string; share: number }[];
+  mainstream: number | null; // 0 very niche, 1 very mainstream
+};
+// GET /private/model.json: films are [movie_id, title, year, genres, has_poster, popularity]
+export type PrivateFilm = [number, string, number | null, string[], boolean, number];
+export type PrivateModel = {
+  version: string;
+  dim: number;
+  n_model: number;
+  alpha: number;
+  gram: number[];
+  films: PrivateFilm[];
+};

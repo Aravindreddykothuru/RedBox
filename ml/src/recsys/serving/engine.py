@@ -17,6 +17,7 @@ import scipy.sparse as sp
 from recsys.data.kg import KIND_CODES, align, kind_matrices, load_links
 from recsys.hybrid.features import Context, FeatureTable, build_features, item_cosine
 from recsys.hybrid.ranker import calibrated_order, genre_distributions, mmr_order, user_genre_distribution
+from recsys.serving import beyond
 from recsys.serving.bundle import load_ranker, load_scorers
 
 _WORD = re.compile(r"[a-z0-9]+")
@@ -190,6 +191,8 @@ class Engine:
                 pd.read_parquet(new_path), np.load(self.bundle / "new_items_factors.npy"), text
             )
         self._load_kg()
+        beyond.load_versions(self)  # languages and versions of every film (data/versions.py)
+        self._private: tuple[dict, bytes] | None = None
         # Calibrated re-ranking (Steck, 2018; `recsys kg-ranker` measures and chooses the strength): the top
         # picks' genre mix follows the user's history unless they asked for more variety (MMR).
         self.calibration = float(self.manifest.get("calibration", {}).get("lambda", 0.0))
@@ -220,6 +223,43 @@ class Engine:
         self._kg_labels = labels
         if uses_kg:
             self.kg_model = {role: m[: self.n_items] for role, m in self.kg_films.items()}
+
+    # ------------------------------------------------------------- beyond today's apps (serving/beyond.py)
+    def film_versions(self, item: int) -> list[dict]:
+        """The film's versions in other languages: remakes and originals (title, year, language, and the
+        film's index when the app has it, else a Wikipedia link)."""
+        return list(self.versions.get(int(item), []))
+
+    def film_language(self, item: int) -> str | None:
+        return beyond.language_of(self, int(item))
+
+    def bridge_languages(self, min_films: int = 30) -> list[tuple[str, int]]:
+        return beyond.bridge_languages(self, min_films)
+
+    def bridge(self, history: list[int], language: str, k: int = 20, exclude: set[int] | None = None):
+        """Your taste in another language: that language's films ranked in the shared iALS space."""
+        return beyond.bridge(self, history, language, k=k, exclude=exclude)
+
+    @one_at_a_time
+    def whatif(self, item: int, history: list[int], exclude: set[int] | None = None) -> dict | None:
+        """Counterfactual explanation: the film's rank without each liked film most likely to matter."""
+        return beyond.whatif(self, item, history, exclude)
+
+    @one_at_a_time
+    def steer(self, history: list[int], **controls):
+        """The picks turned by the user's controls (more / less like, era, popularity, genres)."""
+        return beyond.steer(self, history, **controls)
+
+    def taste(self, history: list[int]) -> dict:
+        return beyond.taste_profile(self, history)
+
+    def private_model(self) -> tuple[dict, bytes] | None:
+        """The model for private mode (computed once per catalogue size: new releases change it)."""
+        if self._private is None or self._private[0]["films"].__len__() != min(
+            len(self.items), self.n_items + (0 if self.new_factors is None else len(self.new_factors))
+        ):
+            self._private = beyond.private_model(self)
+        return self._private
 
     def people(self, item: int) -> dict[str, list[str]]:
         """The film's directors, cast, writers, composers and studios (knowledge graph), best known first."""

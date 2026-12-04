@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from recsys.serving.engine import Engine
 
 from app import __version__
-from app.api import accounts, catalog, group, imports, me, ops, posters, recs, watch
+from app.api import accounts, beyond, catalog, group, imports, me, ops, posters, recs, watch
 from app.backup import Backup
 from app.db import Database
 from app.releases import Releases
@@ -103,6 +103,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ops.router,
         posters.router,
         watch.router,
+        beyond.router,
     ):
         app.include_router(router)
     app.dependency_overrides[get_settings] = lambda: settings

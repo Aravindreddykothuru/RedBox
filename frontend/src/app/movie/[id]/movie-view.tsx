@@ -7,8 +7,10 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Backdrop } from "@/components/backdrop";
 import { MovieRow, RowSkeleton } from "@/components/movie-row";
+import { OtherVersions } from "@/components/other-versions";
 import { Poster } from "@/components/poster";
 import { StarRating } from "@/components/star-rating";
+import { WhatIf } from "@/components/what-if";
 import { WhereToWatch } from "@/components/where-to-watch";
 import { WhyBreakdown } from "@/components/why-breakdown";
 import { Button, ErrorState, Segmented } from "@/components/ui";
@@ -76,6 +78,7 @@ export function MovieView() {
             </div>
           ) : null}
           {session ? <WhyBreakdown movieId={m.movie_id} userId={session.userId} /> : null}
+          {session ? <WhatIf movieId={m.movie_id} userId={session.userId} /> : null}
 
           <div className="mt-6 flex flex-wrap items-center gap-6">
             {session ? <RatingControl movie={m} /> : (
@@ -130,6 +133,7 @@ export function MovieView() {
               </div>
             ) : null}
           </dl>
+          <OtherVersions movieId={m.movie_id} />
 
           <div className="mt-8 flex flex-wrap gap-4 text-[13px]">
             {m.tmdb_id ? (
@@ -162,6 +166,8 @@ function formatRuntime(minutes: number) {
 const ROW_SOURCES: Record<string, string> = {
   because_you_liked: "Because you liked",
   hidden_gems: "Hidden gems",
+  bridge: "Your taste, in another language",
+  steer: "Tuned picks",
   search: "search",
 };
 

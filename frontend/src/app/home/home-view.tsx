@@ -1,10 +1,11 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Check, Info, Plus } from "lucide-react";
+import { Check, Info, Plus, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Backdrop } from "@/components/backdrop";
+import { BridgeRow } from "@/components/bridge-row";
 import { movieHref } from "@/components/movie-card";
 import { MovieRow, RowSkeleton, Top10Row } from "@/components/movie-row";
 import { NewFilmsRow } from "@/components/new-films-row";
@@ -79,12 +80,23 @@ function Home({ session }: { session: Session }) {
             items={picks.data}
             source="hybrid"
             rateable
-            action={<DiversityControl value={diversity} onChange={setDiversity} />}
+            action={
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+                <DiversityControl value={diversity} onChange={setDiversity} />
+                <Link
+                  href="/tune"
+                  className="inline-flex h-8 items-center gap-2 rounded border border-line-strong px-3 text-[13px] font-medium text-ink-2 transition-colors duration-200 hover:border-ink-2 hover:text-ink"
+                >
+                  <SlidersHorizontal size={16} strokeWidth={1.5} /> {t("nav.tune")}
+                </Link>
+              </div>
+            }
           />
         </div>
       ) : null}
 
       {profile.data ? <NewFilmsRow userId={session.userId} newUser={Boolean(newUser)} /> : null}
+      {profile.data && !newUser ? <BridgeRow userId={session.userId} /> : null}
 
       {feed.isError ? <ErrorState error={feed.error} retry={() => feed.refetch()} /> : null}
       {feed.isPending ? (

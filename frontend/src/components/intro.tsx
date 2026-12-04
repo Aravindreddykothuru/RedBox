@@ -86,6 +86,7 @@ export function Intro() {
     };
     const events = ["keydown", "pointerdown", "wheel", "touchmove"] as const;
     for (const e of events) window.addEventListener(e, skip, { passive: true });
+    ref.current?.setAttribute("data-skippable", ""); // from now on a key skips it (tests wait for this)
     return () => {
       live = false;
       window.clearTimeout(timer);
