@@ -3,8 +3,9 @@ import { StillsWall } from "./stills-wall";
 
 // Behind every full-bleed hero, with the overlay each place needs so white text stays readable on it:
 // - landing and sign-in ("hero"): a slowly drifting wall of film stills (components/stills-wall.tsx);
-// - home billboard and film page: one scene image, an empty cinema at night with its screen lit
-//   (AI-generated with Google Gemini, cropped).
+// - home billboard and film page: one scene image, an empty cinema at night with RED BOX on its lit screen
+//   (AI-generated with Google Gemini, cropped; the name projected by scripts/name_on_screen.py). Below laptop
+//   width the text would cover the screen, so the crop shows the projector's beam instead.
 const OVERLAYS = {
   // landing hero and sign-in: the wall dimmed, darkest behind the centred text and at the top and bottom
   hero: [
@@ -39,7 +40,7 @@ export function Backdrop({ variant = "hero", image }: { variant?: keyof typeof O
           width={1376}
           height={629}
           fetchPriority="high"
-          className="h-full w-full object-cover object-[72%_40%]"
+          className="h-full w-full object-cover object-[30%_40%] lg:object-[72%_40%]"
         />
       )}
       {OVERLAYS[variant].map((c) => (
