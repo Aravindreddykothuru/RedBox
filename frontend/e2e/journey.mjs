@@ -459,14 +459,18 @@ try {
     await shot("20-bridge");
   }
   // 4. steering: the taste profile, then "newer" moves the list's years up and a genre turned up shows more of it
-  await page.goto(`${BASE}/tune`);
-  await page.getByRole("heading", { name: "Your taste, as Red Box sees it" }).waitFor({ timeout: 20000 });
+  const steered = () =>
+    page.waitForResponse((r) => r.url().includes("/recommendations/steer") && r.request().method() === "POST", {
+      timeout: 30000,
+    });
   const steerOnce = async (change) => {
-    const res = page.waitForResponse((r) => r.url().includes("/recommendations/steer") && r.request().method() === "POST");
+    const res = steered();
     await change();
     return (await res).json();
   };
-  const plain = await steerOnce(() => page.reload());
+  // the page's own first list, read before anything else can navigate away from it
+  const plain = await steerOnce(() => page.goto(`${BASE}/tune`));
+  await page.getByRole("heading", { name: "Your taste, as Red Box sees it" }).waitFor({ timeout: 20000 });
   const meanYear = (films) => films.reduce((s, f) => s + (f.year ?? 0), 0) / films.length;
   const newer = await steerOnce(() =>
     page.getByRole("slider", { name: "Era" }).evaluate((el) => {
@@ -572,10 +576,15 @@ try {
     await p.screenshot({ path: join(SHOTS, "24-home-telugu.png") });
     // back to every language from home
     await p.getByRole("button", { name: "Change" }).click();
+    // the top picks asked for again once the choice is saved (a fixed wait was too short for the live API)
+    const refetched = p.waitForResponse(
+      (r) => new URL(r.url()).pathname === "/recommendations" && r.request().method() === "GET" && r.status() === 200,
+      { timeout: 20000 },
+    );
     await p.getByRole("region", { name: "Film languages" }).getByRole("button", { name: "All languages" }).click();
     await p.getByTestId("film-languages").filter({ hasText: "All languages" }).waitFor();
-    await p.waitForTimeout(1500);
-    if (!(seen["/recommendations"] ?? []).some((l) => l !== "Telugu")) problems.push("all languages again: top picks still Telugu only");
+    const again = await (await refetched).json();
+    if (!again.some((f) => f.language !== "Telugu")) problems.push("all languages again: top picks still Telugu only");
     step("own languages: changed back to all languages from home");
     await ctx.close();
   }
