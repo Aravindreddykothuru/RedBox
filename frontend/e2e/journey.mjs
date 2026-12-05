@@ -119,6 +119,12 @@ try {
   await settlePosters();
   await shot("01b-landing-full", true);
   step("landing, top ten and FAQ ok");
+  await page.getByRole("link", { name: "New here? Read how to use Red Box" }).first().click();
+  await page.getByRole("heading", { name: "How Red Box works", level: 1 }).waitFor();
+  const helpSections = await page.locator('[data-testid="help"] section h2').allTextContents();
+  if (helpSections.length < 8) problems.push(`help page: only ${helpSections.length} sections`);
+  await shot("01c-help", true);
+  step(`help page: ${helpSections.join(" | ")}`);
 
   // a real account (API in "local" auth mode); a fresh email per run, entered on the landing page
   const email = `e2e-${Date.now()}@example.com`;

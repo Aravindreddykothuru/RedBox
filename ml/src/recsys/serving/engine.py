@@ -292,6 +292,13 @@ class Engine:
     def onboarding_seeds_in(self, languages, n: int = 36, exclude: set[int] | None = None, genres=None):
         return beyond.onboarding_seeds_in(self, languages, n=n, exclude=exclude, genres=genres)
 
+    # every film, every language: the hybrid's films and the added ones in one list (beyond.py, section 6)
+    @one_at_a_time
+    def every_film_picks(self, history: list[int], taste: list[int], **kwargs) -> list[Recommendation]:
+        """Top picks over every film: the hybrid for the films it knows and the taste space for all,
+        mixed by the share of the viewer's liked films each knows."""
+        return beyond.every_film_picks(self, history, taste, **kwargs)
+
     def people(self, item: int) -> dict[str, list[str]]:
         """The film's directors, cast, writers, composers and studios (knowledge graph), best known first."""
         out: dict[str, list[str]] = {}

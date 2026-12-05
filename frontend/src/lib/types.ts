@@ -84,6 +84,7 @@ export type Health = {
   dataset: string;
   bundle_created: string;
   n_items: number;
+  n_films?: number;
   models: string[];
   semantic_search: boolean;
   serving_test_metrics: Record<string, number>;

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from recsys.data.versions import build_versions, summary_links
+from recsys.data.versions import build_versions, main_language, summary_links
 from recsys.serving.engine import Engine
 from recsys.serving.scorers import IALSScorer
 from recsys.serving.testing import make_tiny_bundle
@@ -92,6 +92,35 @@ def test_wikidata_labels_become_the_apps_language_names():
     langs, versions = build_versions(films, wiki)
     assert dict(zip(langs["movie_id"], langs["language"], strict=True)) == {1: "Bengali", 2: "Mandarin"}
     assert versions["language"].tolist() == ["Bengali"]
+
+
+def test_a_film_in_several_languages_gets_its_main_one():
+    # Wikidata lists a film's languages in no particular order
+    assert (
+        main_language(["Hindi", "English"], "Million Dollar Arm is a 2014 American sports film.") == "English"
+    )
+    assert (
+        main_language(["Tamil", "Telugu"], "Baahubali is a 2015 Indian Telugu-language epic film.")
+        == "Telugu"
+    )
+    assert main_language(["Spanish", "English"], "It is a 2003 American Spanish-language film.") == "Spanish"
+    assert (
+        main_language(["Korean", "Mandarin"], "A 2020 South Korean film. It is in Mandarin too.") == "Korean"
+    )
+    assert main_language(["Hindi", "English"], None) == "Hindi"  # nothing to go by: as listed
+    assert main_language([], "anything") is None
+    films = pd.DataFrame(
+        {
+            "movie_id": [1],
+            "qid": ["Q1"],
+            "title": ["Million Dollar Arm"],
+            "year": [2014],
+            "language": ["Hindi"],
+            "overview": ["Million Dollar Arm is a 2014 American biographical sports drama film."],
+        }
+    )
+    langs, _ = build_versions(films, {"Q1": {"languages": ["Hindi", "English"], "links": []}})
+    assert langs["language"].tolist() == ["English"]
 
 
 @pytest.fixture

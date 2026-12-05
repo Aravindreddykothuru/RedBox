@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from recsys.serving.engine import Engine
 
 from app import __version__
+from app import posters as posters_cache
 from app.api import accounts, beyond, catalog, group, imports, me, ops, posters, recs, watch
 from app.backup import Backup
 from app.db import Database
@@ -51,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             log.warning("REDBOX_JWT_SECRET is not set: sign-ins will not survive a restart")
         app.state.login_limiter = RateLimiter(settings.login_max_failures, settings.login_window_minutes * 60)
         app.state.watch = WatchFinder(settings)
+        posters_cache.load_gone(settings.poster_dir)  # posters already found missing from Wikipedia
         log.info(
             "bundle %s loaded: %d items, models %s",
             settings.bundle_dir,

@@ -27,6 +27,7 @@ def health(engine: Engine = Depends(get_engine)) -> schemas.Health:
         dataset=m.get("dataset", "?"),
         bundle_created=m.get("created", "?"),
         n_items=engine.n_items,
+        n_films=len(engine.items),
         models=engine.models,
         semantic_search=engine.has_text,
         serving_test_metrics={k: v for k, v in m.get("test_metrics", {}).items() if k.endswith("@10")},

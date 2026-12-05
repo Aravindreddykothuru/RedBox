@@ -7,7 +7,10 @@ more, and it can be slow or throttled at any time. So:
 - a poster not cached yet: the browser is sent to Wikipedia's file for this view (its own, generous,
   browser limits), and the poster joins a background queue that caches it, one at a time at the pace
   Wikimedia accepts;
-- `python -m app.posters` fills the whole cache ahead of time (stoppable and resumable).
+- `python -m app.posters` fills the whole cache ahead of time (stoppable and resumable);
+- a poster whose file is gone from Wikipedia (HTTP 404 or 410, or not an image) is remembered in the
+  cache folder (gone.txt): its film then shows its typographic cover, and no browser is sent to a missing
+  file (which browsers block and report as an error).
 The website draws each film's typographic cover under its poster, so a poster that never arrives leaves
 the cover, never an empty box.
 """
@@ -44,7 +47,16 @@ QUEUE_LIMIT = 20_000
 
 
 class PosterUnavailable(Exception):
-    """The source would not give the poster now (throttled, gone or not an image): try again later."""
+    """The source would not give the poster now (throttled or down): try again later."""
+
+
+class PosterGone(PosterUnavailable):
+    """The poster's file is not there (HTTP 404 or 410) or is not an image: asking again will not help."""
+
+
+GONE_FILE = "gone.txt"  # in the cache folder: films whose poster is gone, one movie_id a line
+gone: set[int] = set()  # those films, read at startup (load_gone) and added to as more are found
+_gone_lock = threading.Lock()
 
 
 _session: requests.Session | None = None
@@ -78,6 +90,8 @@ def _get(url: str, max_wait: float = MAX_WAIT) -> bytes:
             if r.status_code == 200:
                 _pace = max(MIN_INTERVAL, _pace * 0.95)
                 return r.content
+            if r.status_code in (404, 410):
+                raise PosterGone(f"HTTP {r.status_code}")
             if r.status_code not in (429, 500, 502, 503, 504):
                 raise PosterUnavailable(f"HTTP {r.status_code}")
             if r.status_code == 429:
@@ -99,7 +113,7 @@ def to_webp(data: bytes, width: int = WIDTH) -> bytes:
         img = Image.open(io.BytesIO(data))
         img.load()
     except Exception as e:  # Pillow raises several kinds for a file that is not an image
-        raise PosterUnavailable(f"not an image: {e}") from e
+        raise PosterGone(f"not an image: {e}") from e
     if img.mode in ("RGBA", "LA", "P"):
         img = img.convert("RGBA")
         backing = Image.new("RGBA", img.size, (11, 9, 8, 255))
@@ -121,6 +135,27 @@ def save(path: Path, url: str, max_wait: float = MAX_WAIT) -> None:
     tmp.replace(path)
 
 
+def load_gone(cache: Path) -> set[int]:
+    """The films whose poster is gone, as recorded in ``cache`` (into ``gone``)."""
+    path = cache / GONE_FILE
+    ids = {int(x) for x in path.read_text().split() if x.isdigit()} if path.exists() else set()
+    with _gone_lock:
+        gone.clear()
+        gone.update(ids)
+    return gone
+
+
+def mark_gone(cache: Path, movie_id: int) -> None:
+    """Remember that this film's poster is gone (in memory and in the cache folder)."""
+    with _gone_lock:
+        if movie_id in gone:
+            return
+        gone.add(movie_id)
+        cache.mkdir(parents=True, exist_ok=True)
+        with (cache / GONE_FILE).open("a") as f:
+            f.write(f"{movie_id}\n")
+
+
 def enqueue(path: Path, url: str) -> None:
     """Cache this poster in the background (once, however often it is asked for meanwhile)."""
     global _worker
@@ -140,6 +175,9 @@ def _cache_forever() -> None:
         try:
             if not path.exists():
                 save(path, url)
+        except PosterGone as e:
+            log.info("poster %s is gone: %s", path.name, e)
+            mark_gone(path.parent, int(path.stem))
         except PosterUnavailable as e:
             log.info("poster %s not cached: %s", path.name, e)
         except Exception:  # a background thread must outlive any one bad file
@@ -183,15 +221,20 @@ def warm(bundle: Path, cache: Path, limit: int | None = None) -> dict[str, int]:
     """Download every poster the cache lacks, one at a time at the pace Wikimedia accepts (see warm_order).
     Safe to stop and rerun: it starts with what is still missing."""
     order = warm_order(catalogue(bundle))
-    todo = [(m, u) for m, u in order if not (cache / f"{m}.webp").exists()]
+    load_gone(cache)
+    todo = [(m, u) for m, u in order if m not in gone and not (cache / f"{m}.webp").exists()]
     if limit is not None:
         todo = todo[:limit]
-    counts = {"to fetch": len(todo), "saved": 0, "unavailable": 0}
+    counts = {"to fetch": len(todo), "saved": 0, "gone": 0, "unavailable": 0}
     log.info("%d posters cached, %d to fetch", len(order) - len(todo), len(todo))
     for n, (movie_id, url) in enumerate(todo, 1):
         try:
             save(cache / f"{movie_id}.webp", url)
             counts["saved"] += 1
+        except PosterGone as e:
+            counts["gone"] += 1
+            mark_gone(cache, movie_id)
+            log.warning("film %d: poster gone (%s)", movie_id, e)
         except PosterUnavailable as e:
             counts["unavailable"] += 1
             log.warning("film %d: %s", movie_id, e)

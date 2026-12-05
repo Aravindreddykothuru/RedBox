@@ -653,9 +653,16 @@ def newfilms_movielens(
         bool,
         typer.Option(help="First measure it on MovieLens viewers left out, and choose its settings there"),
     ] = True,
+    add_missing: Annotated[
+        bool,
+        typer.Option(help="First add the MovieLens films the app lacks (posters, summaries from Wikipedia)"),
+    ] = True,
+    min_likes: Annotated[int, typer.Option(help="Add MovieLens films with at least this many likes")] = 10,
 ) -> None:
-    """Train the added films that MovieLens viewers rated on those ratings, which the models never saw
-    (too few recent likes for the k-core), and weigh how well known the films nobody rated are
+    """Every MovieLens film enough viewers liked, trained on its ratings. First the films the app lacks
+    (most of their likes came before 2018, too early for the k-core) are added with their Wikipedia
+    posters and summaries (serving/movielens_films.py). Then every added film MovieLens viewers rated is
+    trained on those ratings, and how well known the films nobody rated are is weighed
     (serving/newfilms_ratings.py; results in docs/results/<dataset>/newfilms/movielens_*.csv). Without
     --evaluate, the settings from the bundle's last run are kept."""
     from pathlib import Path
@@ -663,6 +670,7 @@ def newfilms_movielens(
     from recsys.experiments.config import ExperimentConfig
     from recsys.paths import data_dir, results_docs_dir
     from recsys.serving.engine import Engine
+    from recsys.serving.movielens_films import add_movielens_films
     from recsys.serving.newfilms_ratings import evaluate as evaluate_ratings
     from recsys.serving.newfilms_ratings import movielens_ratings, train_on_movielens
 
@@ -670,6 +678,9 @@ def newfilms_movielens(
     cfg = ExperimentConfig.load(config)
     target = Path(bundle) if bundle else data_dir() / "bundles" / cfg.dataset
     engine = Engine(target)
+    if add_missing:
+        added = add_movielens_films(engine, raw_dir(cfg.dataset), processed_dir(cfg.dataset), min_likes)
+        typer.echo(f"MovieLens films the app lacked: {added}")
     ratings = movielens_ratings(engine, raw_dir(cfg.dataset), threshold=cfg.split.positive_threshold)
     before = engine.manifest.get("new_items", {}).get("movielens", {})
     strength = float(before.get("prior_strength", engine.new_strength))

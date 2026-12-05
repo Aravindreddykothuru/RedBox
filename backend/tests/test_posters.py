@@ -35,6 +35,8 @@ def poster_client(bundle, tmp_path, monkeypatch):
         calls.append(url)
         if "missing" in url:
             raise posters.PosterUnavailable("throttled")
+        if "deleted" in url:
+            raise posters.PosterGone("HTTP 404")
         return png(684, 1026)
 
     monkeypatch.setattr(posters, "_get", fake_get)
@@ -43,8 +45,10 @@ def poster_client(bundle, tmp_path, monkeypatch):
         engine.items["poster"] = None
         engine.items.loc[0, "poster"] = "https://upload.example.org/a.jpg"
         engine.items.loc[1, "poster"] = "https://upload.example.org/missing.jpg"
+        engine.items.loc[3, "poster"] = "https://upload.example.org/deleted.png"
         c.calls = calls
-        c.ids = [int(engine.items["movie_id"].iloc[i]) for i in range(3)]
+        c.ids = [int(engine.items["movie_id"].iloc[i]) for i in range(4)]
+        c.cache = tmp_path / "posters"
         yield c
 
 
@@ -72,6 +76,18 @@ def test_poster_errors(poster_client):
     assert get(c, c.ids[1]).status_code == 307  # nothing cached, asked again next time
     assert get(c, c.ids[2]).status_code == 404  # this film has no poster
     assert get(c, 999999999).status_code == 404  # no such film
+
+
+def test_a_poster_gone_from_the_source_is_remembered_and_no_longer_linked(poster_client):
+    c = poster_client
+    gone = c.ids[3]
+    assert get(c, gone).status_code == 307  # not known yet: the browser tries Wikipedia's file once
+    posters._queue.join()
+    assert get(c, gone).status_code == 404  # never sent to the missing file again
+    assert c.get(f"/movies/{gone}").json()["poster_url"] is None  # the film shows its cover instead
+    assert (c.cache / posters.GONE_FILE).read_text().split() == [str(gone)]
+    posters.gone.clear()
+    assert gone in posters.load_gone(c.cache)  # and after a restart
 
 
 def test_films_point_at_the_api_s_poster_cache(poster_client):

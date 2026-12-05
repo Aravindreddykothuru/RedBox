@@ -230,4 +230,8 @@ def complete_onboarding(
         return recs(
             engine, engine.language_picks(liked, taste, languages, k=20, exclude=rated, genres=genres)
         )
+    taste, _ = user_history(db, engine, user, settings.positive_threshold, include_new=True)
+    if any(i >= engine.n_items for i in taste):  # liked films the hybrid was not trained on count too
+        genres = body.favorite_genres if not liked else None
+        return recs(engine, engine.every_film_picks(liked, taste, k=20, exclude=rated, genres=genres))
     return recs(engine, engine.recommend(liked, rated, k=20, genres=body.favorite_genres))

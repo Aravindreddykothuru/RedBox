@@ -133,6 +133,9 @@ export function Nav() {
                     <MenuLink href="/private" onClick={close}>
                       {t("nav.private")}
                     </MenuLink>
+                    <MenuLink href="/help" onClick={close}>
+                      {t("nav.help")}
+                    </MenuLink>
                     {session.isAdmin ? (
                       <MenuLink href="/ops" onClick={close}>
                         {t("nav.ops")}
@@ -168,12 +171,21 @@ export function Nav() {
               </Menu>
             </>
           ) : pathname.startsWith("/login") ? null : (
+            <>
+            <Link
+              href="/help"
+              aria-current={isActive("/help") ? "page" : undefined}
+              className="hidden whitespace-nowrap text-sm text-ink-2 transition-colors duration-200 hover:text-ink sm:inline"
+            >
+              {t("nav.help")}
+            </Link>
             <Link
               href="/login"
               className="inline-flex h-8 items-center whitespace-nowrap rounded bg-accent px-4 text-sm font-semibold text-accent-ink transition-colors duration-200 hover:bg-accent-hover"
             >
               {t("nav.signIn")}
             </Link>
+            </>
           )}
         </div>
       </div>

@@ -226,3 +226,40 @@ def test_a_viewer_of_new_films_only_still_has_a_taste(app_with_new_films):
         headers=BEN,
     ).json()
     assert [(r["title"], r["reason"]) for r in out] == [("Old Story", "Your taste, in English")]
+
+
+def test_liked_added_films_count_in_every_language(app_with_new_films, monkeypatch):
+    """With every language, a viewer who liked a film the hybrid never saw gets picks from their taste;
+    a viewer of the hybrid's films only keeps the hybrid's list."""
+    c = app_with_new_films
+    engine = c.app.state.engine
+    hybrid = engine.recommend
+
+    def recommend(*args, **kwargs):  # the tiny bundle's ranker was trained without iALS features
+        ials = engine.scorers.pop("ials")
+        try:
+            return hybrid(*args, **kwargs)
+        finally:
+            engine.scorers["ials"] = ials
+
+    monkeypatch.setattr(engine, "recommend", recommend)
+    first = c.post(
+        "/onboarding", json={"ratings": [{"movie_id": NEW_ID_OFFSET + 2, "rating": 5}]}, headers=BEN
+    ).json()
+
+    def by_taste(r: dict) -> bool:  # the taste space's reasons (the hybrid's say "for <genre>")
+        return r["reason"].startswith("Your taste") or r["reason"] == "Matches your taste"
+
+    assert first and all(by_taste(r) for r in first)
+    assert not any("None" in r["reason"] for r in first)
+    picks = c.get("/recommendations", headers=BEN).json()
+    assert [r["movie_id"] for r in picks] == [r["movie_id"] for r in first]
+    odd = set(engine.items["movie_id"].iloc[1 : c.n : 2])  # the catalogue films of its taste (factor 1)
+    assert {r["movie_id"] for r in picks[:10]} == odd  # its taste's films first
+    feed = c.get("/recommendations/feed", headers=BEN).json()
+    top = next(row for row in feed["rows"] if row["key"] == "top_picks")
+    assert [r["movie_id"] for r in top["items"]] == [r["movie_id"] for r in picks]
+    some = int(engine.items["movie_id"].iloc[0])
+    c.post("/onboarding", json={"ratings": [{"movie_id": some, "rating": 5}]}, headers=ALICE)
+    plain = c.get("/recommendations", headers=ALICE).json()  # the hybrid's films only: its own list
+    assert plain and not any(by_taste(r) for r in plain)

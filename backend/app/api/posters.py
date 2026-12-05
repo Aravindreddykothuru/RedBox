@@ -22,7 +22,7 @@ CACHED = {"Cache-Control": "public, max-age=31536000, immutable"}  # a film's po
     responses={
         200: {"content": {"image/webp": {}}, "description": "the poster from the cache, 342 px wide"},
         307: {"description": "not cached yet: Wikipedia's file, while the API caches it in the background"},
-        404: {"description": "no such film, or the film has no poster"},
+        404: {"description": "no such film, the film has no poster, or its file is gone from Wikipedia"},
     },
 )
 def poster(
@@ -34,7 +34,7 @@ def poster(
         return FileResponse(path, media_type="image/webp", headers=CACHED)
     idx = engine.movie_to_idx.get(movie_id)
     url = engine.items["poster"].iloc[idx] if idx is not None and "poster" in engine.items else None
-    if not isinstance(url, str) or not url:
+    if not isinstance(url, str) or not url or movie_id in posters.gone:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no poster for this film")
     posters.enqueue(path, url)
     # not cached: the browser loads Wikipedia's file this time (not remembered, so the next view asks again)

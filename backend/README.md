@@ -143,5 +143,5 @@ uv run python -m app.posters            # most-watched films and new films first
 ## Tests
 
 ```bash
-uv run pytest      # 94 API tests on a tiny generated bundle, in-memory SQLite
+uv run pytest      # 96 API tests on a tiny generated bundle, in-memory SQLite
 ```

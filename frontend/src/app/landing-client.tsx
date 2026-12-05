@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, FileUp, MessageSquareQuote, Plus, TextSearch, Users } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Backdrop } from "@/components/backdrop";
@@ -69,6 +70,11 @@ export function Landing() {
             {t("faq.title")}
           </h2>
           <Faq />
+          <p className="mt-6 text-base text-ink-2">
+            <Link href="/help" className="underline underline-offset-4 hover:text-ink">
+              {t("footer.howTo")}
+            </Link>
+          </p>
           <div className="mx-auto mt-12 flex max-w-3xl flex-col items-center text-center">
             <EmailCta id="closing" />
           </div>
@@ -180,7 +186,7 @@ export function Faq() {
     },
     {
       q: t("faq.q6"),
-      a: [(health.data ? t("faq.a6count", { items: health.data.n_items.toLocaleString() }) : "") + t("faq.a6")],
+      a: [(health.data ? t("faq.a6count", { items: (health.data.n_films || health.data.n_items).toLocaleString() }) : "") + t("faq.a6")],
     },
     { q: t("faq.q7"), a: [t("faq.a7a"), t("faq.a7b")] },
   ];

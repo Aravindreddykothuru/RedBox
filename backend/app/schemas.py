@@ -173,6 +173,9 @@ class Health(BaseModel):
     dataset: str
     bundle_created: str
     n_items: int
+    n_films: int = Field(
+        0, description="every film Red Box can recommend: the models' catalogue and the films added to it"
+    )
     models: list[str]
     semantic_search: bool = False
     serving_test_metrics: dict[str, float]

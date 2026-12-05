@@ -165,6 +165,7 @@ from the API with TanStack Query.
 | Library | edit or remove ratings; watchlist |
 | Model Lab | choose yourself or a MovieLens viewer; each model's top 10 side by side; hover to find a film in every column; overlap heatmap; MMR slider |
 | Results | offline results for both datasets: headline gain, ranking accuracy, accuracy vs coverage, training time, full table, report figures |
+| How it works | for viewers, in English, Telugu and Hindi: getting started, the home rows, rating, film languages, search, a film's page, the other tools, how the picks are made in plain words, tips and privacy; linked from the header, the account menu, the landing page and the footer |
 
 **Design and accessibility**
 - **Look.** A dark "screening room" theme with one accent colour.
@@ -187,6 +188,8 @@ from the API with TanStack Query.
 | The CPU makes every experiment slow | settings-hash caching of runs and models; sequential background queues |
 | "Hidden gems" were noisy for rarely watched films | quality filter plus a content-based taste profile (Section 8.6) |
 | MovieLens histories may not be redistributed in a public deployment | ship aggregate item statistics instead of user histories; a test proves recommendations are identical |
+| Some Wikipedia poster files are deleted after the data was collected; browsers block the error page they get instead (ORB) | the poster cache records a file that answers 404, 410 or is not an image (`gone.txt`); the API then returns no poster for that film, and the site shows its typographic cover |
+| Wikidata lists a film's languages in no order, so a 2014 American film partly in Hindi was labelled Hindi | the main language is the one the Wikipedia summary names first ("Telugu-language"), else English for a film from an English-speaking country, else the first listed (`data/versions.py`, `main_language`) |
 
 ## 9.8 Deployment
 

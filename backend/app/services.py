@@ -15,7 +15,7 @@ from recsys.serving.engine import Recommendation as EngineRec
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import schemas
+from app import posters, schemas
 from app.db import Database, Event, Profile, Rating, WatchedItem
 
 
@@ -115,7 +115,9 @@ def movie(engine: Engine, item_idx: int) -> schemas.Movie:
         language=engine.film_language(int(item_idx)),
         # Wikipedia posters go through the API's cache (app/posters.py): a path on the API, which the
         # website prefixes with the API's address. TMDB's image server needs no cache.
-        poster_url=f"/posters/{int(row['movie_id'])}.webp"
+        poster_url=None
+        if int(row["movie_id"]) in posters.gone  # its file is gone from Wikipedia: the cover shows instead
+        else f"/posters/{int(row['movie_id'])}.webp"
         if _opt(row, "poster")
         else poster_url(_opt(row, "poster_path")),
     )

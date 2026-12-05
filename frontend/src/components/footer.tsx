@@ -6,6 +6,7 @@ import { type Key, useI18n } from "@/lib/i18n";
 
 const COLUMNS: { label: Key; href: string; external?: boolean }[][] = [
   [
+    { label: "nav.help", href: "/help" },
     { label: "footer.faq", href: "/#faq" },
     { label: "nav.home", href: "/home" },
     { label: "nav.search", href: "/search" },
@@ -37,6 +38,11 @@ export function Footer() {
           {t("footer.questions")}{" "}
           <Link href="/#faq" className="underline underline-offset-4 hover:text-ink">
             {t("footer.readFaq")}
+          </Link>
+        </p>
+        <p className="mt-2 text-base">
+          <Link href="/help" className="underline underline-offset-4 hover:text-ink">
+            {t("footer.howTo")}
           </Link>
         </p>
         <ul className="mt-8 grid grid-cols-2 gap-x-6 gap-y-3 text-[13px] sm:grid-cols-4">

@@ -352,7 +352,9 @@ def languages_array(engine: Engine) -> np.ndarray:
 
 
 def language_mask(engine: Engine, languages) -> np.ndarray:
-    """Which films are in one of ``languages``."""
+    """Which films are in one of ``languages`` (None: every film, of any language or none known)."""
+    if languages is None:
+        return np.ones(len(engine.items), dtype=bool)
     return pd.Series(languages_array(engine)).isin(set(languages)).to_numpy()
 
 
@@ -410,18 +412,25 @@ def _taste_ranked(
         for j in np.argsort(-scores, kind="stable")[:n]:
             i = int(pool[j])
             anchor = _anchor(engine, i, liked)
-            reason = (
-                f"Your taste in {langs[i]}: like {title[anchor]}"
-                if anchor is not None
-                else f"Your taste, in {langs[i]}"
-            )
+            lang = (
+                langs[i] if isinstance(langs[i], str) and langs[i] else None
+            )  # every-film picks: maybe none
+            if anchor is not None:
+                reason = (
+                    f"Your taste in {lang}: like {title[anchor]}"
+                    if lang
+                    else f"Your taste: like {title[anchor]}"
+                )
+            else:
+                reason = f"Your taste, in {lang}" if lang else "Matches your taste"
             out.append(engine._rec(i, float(scores[j]), reason))
         return out
     match = _genre_match(engine, pool, genres)
     scores = _known(engine, pool) + 0.8 * match
     for j in np.argsort(-scores, kind="stable")[:n]:
         i = int(pool[j])
-        reason = f"Widely known in {langs[i]}" + (": matches the genres you picked" if match[j] > 0 else "")
+        where = f" in {langs[i]}" if isinstance(langs[i], str) and langs[i] else ""
+        reason = f"Widely known{where}" + (": matches the genres you picked" if match[j] > 0 else "")
         out.append(engine._rec(i, float(scores[j]), reason))
     return out
 
@@ -580,3 +589,33 @@ def onboarding_seeds_in(
             if turn < len(films) and films[turn] not in out:
                 out.append(films[turn])
     return [engine._rec(i, 0.0, "Tell us what you think") for i in out[:n]]
+
+
+# ------------------------------------------------------------------------------------------ 6. every film
+def every_film_picks(
+    engine: Engine,
+    history: list[int],
+    taste: list[int],
+    k: int = 20,
+    exclude: set[int] | None = None,
+    genres=None,
+    lam: float = 1.0,
+    share: float | None = None,
+) -> list[Recommendation]:
+    """Top picks over every film, in every language. The hybrid ranks the films it was trained on
+    (``history``: the viewer's liked ones among them); the iALS taste space ranks every film, the added
+    ones too (``taste``: all the viewer's liked films). The lists are mixed in proportion to the viewer's
+    liked films each side knows (or ``share`` of them from the hybrid): a viewer whose likes are all the
+    hybrid's films gets its list, as before; one who has liked only added films (Telugu films MovieLens
+    never had) gets their taste's picks."""
+    skip = set(exclude or ()) | set(history) | set(taste)
+    liked = set(taste)
+    added = sum(1 for t in liked if t >= engine.n_items)
+    hybrid = engine.recommend(history, exclude=skip, k=k, lam=lam, genres=genres)
+    if not added and share is None:
+        return hybrid
+    first = 1.0 - added / len(liked) if share is None else share
+    if first >= 1.0:
+        return hybrid
+    every = np.ones(len(engine.items), dtype=bool)
+    return _mix(hybrid, _taste_ranked(engine, taste, every, skip, 3 * k, genres), first, k)

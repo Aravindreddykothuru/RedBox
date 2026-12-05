@@ -370,11 +370,19 @@ def item_encoder(engine: Engine):
     return TextEncoder(engine.bundle / "text_model", max_length=ITEM_MAX_TOKENS)
 
 
-def embed_films(encoder, films: pd.DataFrame) -> np.ndarray:
+def embed_vectors(encoder, films) -> np.ndarray:
+    """Text vectors, as the catalogue's films get them, for (title, year, genres, keywords, summary) rows."""
     from recsys.content.build import film_vectors
 
+    return film_vectors(
+        encoder,
+        [(t, None if pd.isna(y) else int(y), list(g), list(k), s, None) for t, y, g, k, s in films],
+    )
+
+
+def embed_films(encoder, films: pd.DataFrame) -> np.ndarray:
     rows_in = zip(films["title"], films["year"], films["genres"], films["summary"], strict=True)
-    return film_vectors(encoder, [(t, int(y), list(g), [], s, None) for t, y, g, s in rows_in])
+    return embed_vectors(encoder, ((t, y, g, [], s) for t, y, g, s in rows_in))
 
 
 def text_mapping(engine: Engine) -> tuple[np.ndarray, float, float]:

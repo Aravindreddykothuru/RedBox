@@ -399,3 +399,82 @@ def test_better_known_films_nobody_rated_move_up(tmp_path):
     e.items.loc[n, "ml_ratings"] = 5  # film n was trained on ratings: it keeps its score
     rated = e.taste_scores(u, items)
     assert rated[1] == 1.0 and rated[3] > rated[2]
+
+
+def test_movielens_films_the_app_lacks_are_added_then_trained(tmp_path, monkeypatch):
+    import recsys.content.keywords as keywords
+    from recsys.serving import movielens_films
+    from recsys.serving.newfilms_ratings import movielens_ratings
+    from recsys.serving.testing import KeywordEncoder
+
+    e = _engine_with_new_films(tmp_path)
+    n = e.n_items
+    raw = _movielens(tmp_path, e)
+    likes = pd.DataFrame({"userId": range(0, 24, 2), "movieId": 9002, "rating": 5.0})  # factor-0 viewers
+    pd.concat([pd.read_csv(raw / "ratings.csv"), likes]).to_csv(raw / "ratings.csv", index=False)
+    pd.DataFrame(
+        {
+            "movieId": [9000, 9001, 9002],
+            "title": ["A (2001)", "B (2002)", "Misérables, Les (1995)"],
+            "genres": ["Drama"] * 3,
+        }
+    ).assign(genres=["Drama", "Drama", "Drama|Musical"]).to_csv(raw / "movies.csv", index=False)
+    missing = movielens_films.missing_films(e, raw, min_likes=10)
+    # 9000 and 9001 are already added films (same IMDb ids): only 9002 is missing
+    assert missing[["movieId", "title", "year", "likes"]].to_numpy().tolist() == [
+        [9002, "Les Misérables", 1995, 12]
+    ]
+    assert missing["genres"].iloc[0] == ["Drama", "Musical"] and missing["imdb"].iloc[0] == "tt0000702"
+    assert movielens_films.missing_films(e, raw, min_likes=13).empty
+
+    def details(films, cache_dir):
+        return films.assign(
+            wikidata="Q555",
+            article="Les Misérables (1995 film)",
+            links=7,
+            summary="Les Misérables is a 1995 French drama film.",
+            poster_url="https://upload.wikimedia.org/x.jpg",
+            language="French",
+        )
+
+    monkeypatch.setattr(movielens_films, "with_details", details)
+    monkeypatch.setattr(keywords, "load_keywords", lambda ids, per_movie=12: {9002: ["musical", "france"]})
+    info = movielens_films.add_movielens_films(e, raw, tmp_path / "cache", 10, encoder=KeywordEncoder())
+    assert info == {"missing": 1, "added": 1, "with_poster": 1, "with_summary": 1, "with_language": 1}
+    reloaded = Engine(e.bundle)
+    film = reloaded.movie_to_idx[NEW_ID_OFFSET + 555]
+    assert film == n + 3 and reloaded.film_language(film) == "French"
+    assert reloaded.items.loc[film, "keywords"] == ["musical", "france"]
+    again = movielens_films.add_movielens_films(e, raw, tmp_path / "cache", 10, encoder=KeywordEncoder())
+    assert again["added"] == 0 and len(Engine(e.bundle).items) == len(reloaded.items)  # nothing twice
+    ratings = movielens_ratings(e, raw)
+    assert ratings.matched == 3 and ratings.likes_per_film(4).tolist() == [20, 20, 0, 12]  # now trainable
+
+
+def test_every_film_picks_count_liked_added_films_in_proportion(tmp_path, monkeypatch):
+    e = _engine_with_new_films(tmp_path)
+    n = e.n_items
+    hybrid = e.recommend
+
+    def recommend(*args, **kwargs):  # the tiny bundle's ranker was trained without iALS features
+        ials = e.scorers.pop("ials")
+        try:
+            return hybrid(*args, **kwargs)
+        finally:
+            e.scorers["ials"] = ials
+
+    monkeypatch.setattr(e, "recommend", recommend)
+    odd = [1, 3, 5]  # catalogue films whose factors are (0, 1)
+    plain = e.every_film_picks(odd, odd, k=6)
+    assert [r.item_idx for r in plain] == [r.item_idx for r in recommend(odd, exclude=set(odd), k=6)]
+
+    def by_taste(r) -> bool:  # the taste space's reasons (these films have no language: none is named)
+        return r.reason.startswith("Your taste") or r.reason == "Matches your taste"
+
+    only_added = e.every_film_picks([], [n + 1], k=6)  # liked only an added film, factors (0, 1)
+    assert len(only_added) == 6 and all(by_taste(r) for r in only_added)
+    assert not any("None" in r.reason for r in only_added)
+    assert all(r.item_idx % 2 == 1 for r in only_added if r.item_idx < n)  # the films of its taste
+    mixed = e.every_film_picks([1, 3], [1, 3, n + 1], k=6)  # a third of the liked films are added ones
+    assert sum(by_taste(r) for r in mixed) == 2
+    assert not {r.item_idx for r in mixed} & {1, 3, n + 1}  # liked films are never picked

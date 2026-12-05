@@ -107,6 +107,35 @@ def app_language(label: str | None) -> str | None:
     return LABELS.get(label, label) if label else label
 
 
+# "is a 2014 American sports film": a film from an English-speaking country is in English, whatever other
+# languages are spoken in it
+_ENGLISH_SPEAKING = re.compile(
+    r"\b(?:American|British|English|Australian|Canadian|Irish|Scottish|Welsh|New Zealand)\b"
+)
+
+
+def main_language(languages: list[str], summary: str | None = None) -> str | None:
+    """A film's main language among those Wikidata lists (in no particular order): the one its Wikipedia
+    summary names first ("an Indian Telugu-language film"), else English for a film from an
+    English-speaking country ("a 2014 American film" that is partly in Hindi), else the first listed."""
+    if not languages:
+        return None
+    if len(languages) == 1 or not isinstance(summary, str) or not summary:
+        return languages[0]
+    first = summary.split(". ", 1)[0]
+    named = [
+        (m.start(), lang)
+        for lang in languages
+        for m in [re.search(rf"\b{re.escape(lang)}(?:[- ]language)?\b", first)]
+        if m
+    ]
+    if named:
+        return min(named)[1]
+    if "English" in languages and _ENGLISH_SPEAKING.search(first):
+        return "English"
+    return languages[0]
+
+
 LANGUAGES = (
     "Telugu|Tamil|Kannada|Malayalam|Hindi|Bengali|Marathi|Punjabi|Gujarati|English|Korean|Japanese|Chinese|"
     "Cantonese|Mandarin|French|Spanish|Italian|German|Turkish|Thai|Indonesian|Odia|Sinhala|Bhojpuri"
@@ -158,9 +187,11 @@ def build_versions(films: pd.DataFrame, wiki: dict) -> tuple[pd.DataFrame, pd.Da
         for q, w in wiki.items()
     }
     langs = []
-    for q, given in zip(films["qid"], films["language"], strict=True):
+    for q, given, summary in zip(films["qid"], films["language"], films["overview"], strict=True):
         found = wiki.get(q, {}).get("languages", []) if isinstance(q, str) else []
-        langs.append(found[0] if found else (given if isinstance(given, str) and given else None))
+        langs.append(
+            main_language(found, summary) if found else (given if isinstance(given, str) and given else None)
+        )
     films["language"] = langs
     by_qid = {q: m for q, m in zip(films["qid"], films["movie_id"], strict=True) if isinstance(q, str)}
     qid_of = {int(m): q for q, m in by_qid.items()}
@@ -310,6 +341,14 @@ def add_versions_to_bundle(bundle: Path, dataset: str) -> dict:
         "version_links": len(versions),
         "links_within_app": int(versions["version_movie_id"].notna().sum()),
     }
+    if new_path.exists():  # the new films' own column too, so every list agrees on a film's language
+        new = pd.read_parquet(new_path)
+        main = new["movie_id"].map(
+            dict(zip(film_languages["movie_id"], film_languages["language"], strict=True))
+        )
+        info["new_films_relabelled"] = int((main.notna() & (main != new["language"])).sum())
+        new["language"] = main.where(main.notna(), new["language"])
+        new.to_parquet(new_path, index=False)
     manifest_path = bundle / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["versions"] = info

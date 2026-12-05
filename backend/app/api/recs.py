@@ -28,6 +28,13 @@ from app.settings import Settings, get_settings
 router = APIRouter()
 
 
+def _taste_with_added(db: Session, engine: Engine, user: uuid.UUID, settings: Settings) -> list[int]:
+    """All the user's liked films when some are added films the hybrid was not trained on (their taste
+    for every-film picks); otherwise [] (the hybrid's own list serves them, as it always did)."""
+    taste, _ = user_history(db, engine, user, settings.positive_threshold, include_new=True)
+    return taste if any(i >= engine.n_items for i in taste) else []
+
+
 @router.get("/recommendations", response_model=list[schemas.Recommendation], tags=["recommendations"])
 def recommendations(
     request: Request,
@@ -62,7 +69,13 @@ def recommendations(
         )
     else:
         genres = [] if liked else favorite_genres(db, user)  # only a brand-new user needs them
-        picks = engine.recommend(liked, rated, k=k, lam=1.0 - diversity, model=model, genres=genres)
+        taste = _taste_with_added(db, engine, user, settings) if model == "hybrid" else []
+        if taste:  # liked films the hybrid was not trained on count too
+            picks = engine.every_film_picks(
+                liked, taste, k=k, exclude=rated, genres=genres, lam=1.0 - diversity
+            )
+        else:
+            picks = engine.recommend(liked, rated, k=k, lam=1.0 - diversity, model=model, genres=genres)
     out = recs(engine, picks)
     if settings.log_impressions:
         background.add_task(log_impressions, request.app.state.db, user, {model: out}, group)
@@ -86,16 +99,20 @@ def feed(
     if languages:
         return _feed_in(engine, db, user, languages, rated, settings, request, background, group)
     rows: list[schemas.FeedRow] = []
-    if liked:
+    taste = _taste_with_added(db, engine, user, settings)  # empty unless they liked added films
+    if liked or taste:
         lam = 1.0 - settings.ab_variants.get(group, 0.0)
-        rows.append(
-            schemas.FeedRow(
-                key="top_picks",
-                title="Top picks for you",
-                items=recs(engine, engine.recommend(liked, rated, k=20, lam=lam)),
-            )
+        top = (
+            engine.every_film_picks(liked, taste, k=20, exclude=rated, lam=lam)
+            if taste
+            else engine.recommend(liked, rated, k=20, lam=lam)
         )
-        anchor, similar = engine.because_you_liked(liked, k=12, exclude=rated)
+        rows.append(schemas.FeedRow(key="top_picks", title="Top picks for you", items=recs(engine, top)))
+        anchor, similar = (
+            engine.because_you_liked_in(taste, None, k=12, exclude=rated)
+            if taste
+            else engine.because_you_liked(liked, k=12, exclude=rated)
+        )
         if anchor is not None and similar:
             rows.append(
                 schemas.FeedRow(
@@ -104,7 +121,7 @@ def feed(
                     items=recs(engine, similar),
                 )
             )
-        gems = engine.hidden_gems(liked, k=12, exclude=rated)
+        gems = engine.hidden_gems(liked, k=12, exclude=rated) if liked else []  # MovieLens's ratings
         if gems:
             rows.append(
                 schemas.FeedRow(key="hidden_gems", title="Hidden gems for you", items=recs(engine, gems))
