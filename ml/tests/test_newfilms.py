@@ -317,3 +317,85 @@ def test_a_daily_look_that_finds_nothing_new_changes_nothing(tmp_path):
     nobody = known.assign(summary=["Someone (born 1990) is an actor.", "A list of films."])
     assert usable_films(nobody, set()).empty  # every row filtered out: still a table with its columns
     assert list(usable_films(nobody, set()).columns) == list(usable_films(known, set()).columns)
+
+
+def _movielens(tmp_path, e: Engine, groups: int = 20):
+    """A MovieLens folder: ``groups`` viewers whose taste is factor 0 (they like even catalogue films and
+    added film 1) and as many whose taste is factor 1 (odd films, added film 0); one more rates added
+    film 0 low; one likes it but no catalogue film (no taste). Added films 0 and 1 are in MovieLens (ids
+    9000, 9001), film 2 is not."""
+    n = e.n_items
+    e.items.loc[n, "imdb_id"], e.items.loc[n + 1, "imdb_id"] = "0000700", "0000701"
+    ids = e.items["movie_id"].iloc[:n].to_numpy()
+    raw = tmp_path / "raw"
+    raw.mkdir()
+    pd.DataFrame({"movieId": [9000, 9001, 9002], "imdbId": [700, 701, 702]}).to_csv(
+        raw / "links.csv", index=False
+    )
+    rows = []
+    for g in range(groups):
+        for user, taste, added in ((2 * g, 0, 9001), (2 * g + 1, 1, 9000)):
+            rows += [*[(user, int(ids[i]), 5.0) for i in range(taste, n, 2)][:3], (user, added, 4.5)]
+    rows += [(900, int(ids[1]), 4.0), (900, 9000, 2.0), (901, 9000, 5.0)]
+    pd.DataFrame(rows, columns=["userId", "movieId", "rating"]).to_csv(raw / "ratings.csv", index=False)
+    return raw
+
+
+def test_movielens_ratings_train_the_added_films_they_rated(tmp_path):
+    from recsys.serving.newfilms_ratings import movielens_ratings, story_prior, train_on_movielens
+
+    e = _engine_with_new_films(tmp_path)
+    n = e.n_items
+    ratings = movielens_ratings(e, _movielens(tmp_path, e))
+    assert ratings.matched == 2 and len(ratings.tastes) == 41  # viewer 901 shows no taste: left out
+    assert ratings.likes_per_film(3).tolist() == [20, 20, 0] and len(ratings.film) == 41
+    record = train_on_movielens(e, ratings, strength=10.0, known_weight=1.0)
+    assert record["films_trained"] == 2 and record["likes"] == 40 and record["known_weight"] == 1.0
+    trained = Engine(e.bundle)
+    assert trained.known_weight == 1.0
+    assert trained.items["ml_likes"].iloc[n:].tolist() == [20, 20, 0]
+    assert trained.items["ml_ratings"].iloc[n:].tolist() == [21, 20, 0]
+    trained.scorers["ials"] = e.scorers["ials"]
+    prior = story_prior(trained)
+    assert np.allclose(trained.new_prior[2], prior[2], atol=1e-6)  # nobody rated film 2: its story's guess
+    # film 0's likers lean to factor 1, film 1's to factor 0: each moves towards its own viewers
+    assert trained.new_prior[0][1] - trained.new_prior[0][0] > prior[0][1] - prior[0][0]
+    assert trained.new_prior[1][0] - trained.new_prior[1][1] > prior[1][0] - prior[1][1]
+    odd = [i for i in range(n) if i % 2 == 1][:3]
+    assert trained.new_films(odd, k=1)[0].item_idx == n  # a factor-1 viewer's top added film is film 0
+    again = train_on_movielens(trained, movielens_ratings(trained, tmp_path / "raw"), 10.0, 1.0)
+    assert again == record and np.allclose(Engine(e.bundle).new_prior, trained.new_prior, atol=1e-6)
+
+
+def test_evaluate_compares_the_story_with_the_ratings(tmp_path):
+    from recsys.serving.newfilms_ratings import evaluate, movielens_ratings
+
+    e = _engine_with_new_films(tmp_path)
+    rated, unrated = evaluate(
+        e, movielens_ratings(e, _movielens(tmp_path, e, groups=40)), strengths=(1.0, 10.0)
+    )
+    assert rated["method"].tolist() == [
+        "most liked by the other viewers",
+        "story only (served before)",
+        "trained on their MovieLens ratings",
+    ]
+    by = dict(zip(rated["method"], rated["NDCG@10"], strict=True))
+    assert by["trained on their MovieLens ratings"] >= by["story only (served before)"]
+    assert unrated["method"].iloc[-1].startswith("story + how well known") and (unrated["viewers"] > 0).all()
+
+
+def test_better_known_films_nobody_rated_move_up(tmp_path):
+    e = _engine_with_new_films(tmp_path)
+    n = e.n_items
+    u = np.array([1.0, 1.0])
+    items = np.array([0, n, n + 1, n + 2])  # factors (1, 0), (1, 0), (0, 1), (0, 0); 40, 3 and 12 Wikipedias
+    plain = e.taste_scores(u, items)
+    assert np.allclose(plain, [1.0, 1.0, 1.0, 0.0])  # the weight is 0 until newfilms_ratings sets one
+    e.known_weight = 4.0
+    lifted = e.taste_scores(u, items)
+    assert lifted[0] == 1.0 and lifted[1] > lifted[3] > lifted[2]  # 40 Wikipedias, then 12, then 3
+    assert np.isclose(lifted[1:].mean(), plain[1:].mean())  # their mean is kept
+    e.items["ml_ratings"] = 0
+    e.items.loc[n, "ml_ratings"] = 5  # film n was trained on ratings: it keeps its score
+    rated = e.taste_scores(u, items)
+    assert rated[1] == 1.0 and rated[3] > rated[2]

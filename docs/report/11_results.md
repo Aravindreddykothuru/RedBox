@@ -546,7 +546,52 @@ in `docs/results/ml-32m/beyond/`.
 
 ---
 
-## 11.18 Summary
+## 11.18 Added films trained on MovieLens's own ratings
+
+The method is described in Section 8.5. Of the 17,128 films added from Wikipedia, 3,714 are in
+MovieLens-32M too, with 45,581 ratings (14,126 likes) the models had never seen. 3,698 of them have a
+rater who liked at least one catalogue film, which is what a taste vector needs.
+
+**How it was checked** (reproduce with `recsys newfilms-movielens -c ml-32m`; results in
+`docs/results/ml-32m/newfilms/movielens_rated.csv` and `movielens_unrated.csv`):
+- The 8,535 MovieLens viewers are split at random: half are **raters** (their ratings train the films), a
+  quarter are **validation** viewers and a quarter **test** viewers (1,141 of whom liked an added film).
+- Each test viewer gets the 3,698 films ranked from the catalogue films they liked; the films to find are
+  the added films they liked.
+- The prior strength (lambda = 30, out of 1 to 100) and the weight of how well known a film is (1, out of
+  0 to 4) were chosen on the validation viewers, then tested once.
+
+**Films MovieLens viewers rated:**
+
+| Ranking | hit@10 | NDCG@10 |
+|---|---:|---:|
+| Most liked by the raters (popularity) | 20.9% | 0.1063 |
+| The story's guess (served before) | 4.4% | 0.0130 |
+| Trained on their MovieLens ratings | **30.9%** | **0.1669** |
+
+**The same films, as if nobody had rated them** (no ratings used):
+
+| Ranking | hit@10 | NDCG@10 |
+|---|---:|---:|
+| Random | 0.5% | 0.0011 |
+| How many Wikipedias cover it | 2.0% | 0.0033 |
+| The story's guess (served before) | 4.4% | 0.0130 |
+| The story's guess + how well known | **10.6%** | **0.0304** |
+
+- **Training on the ratings makes these films 13 times better ranked** than the story's guess, and 57%
+  better than popularity: the ratings say who likes each film, not just how many.
+- **For films nobody has rated, the story and fame together beat each alone.** The story says who would
+  like a film, the number of Wikipedias how likely anyone has heard of it; together they rank 2.3 times
+  better than the story alone.
+- **Tried and dropped:** refitting the text-to-factors map with the trained films (most of them Indian,
+  Korean and European) did not improve the guesses for films nobody rated (NDCG@10 0.0446 against 0.0452
+  over five folds), so the map still learns from the catalogue's films only.
+- **The limit:** the other 13,414 added films have no ratings in any free dataset. They rely on their story
+  and fame until app users rate them; then the warm-up (Section 11.15) trains them too.
+
+---
+
+## 11.19 Summary
 
 | Research question | Finding |
 |---|---|
@@ -560,6 +605,7 @@ in `docs/results/ml-32m/beyond/`.
 | Calibration | λ = 0.05 cuts genre miscalibration by 11% for 0.3% NDCG@10; stronger settings trade more accuracy for a closer genre mix |
 | New films nobody has rated | Text mapped to iALS factors: hit@10 18.9% on films treated as new, against 5.0% for content alone and 31.2% for the true factors |
 | New films learning from ratings | NDCG@10 0.080 with the story's guess, 0.100 after about 30 likes, 0.125 for a fully trained film |
+| Added films with MovieLens ratings | Trained on their 45,581 unused ratings: NDCG@10 0.167 vs 0.013 for the story's guess; films nobody rated: 0.030 with how well known they are vs 0.013 |
 | Trending and new users | An ML forecast (the hybrid run for 4,000 viewers) beats popularity: trending NDCG@10 0.961 vs 0.537; new-user hit@10 17.2% vs 10.3% |
 | Taste bridge (other languages) | Ranking a rarely watched language's films by taste: NDCG@10 0.434 vs 0.357 for its most popular films (+21.7%) |
 | "What if" explanations | The counterfactual's film knocks the pick out of the top 10 in 41.5% of cases vs 28.7% for the template's; the template's film has no effect 24.8% of the time |

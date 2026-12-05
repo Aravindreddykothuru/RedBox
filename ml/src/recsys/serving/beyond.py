@@ -102,7 +102,7 @@ def bridge(
     pool = np.array([i for i in pool if int(i) not in skip], dtype=np.int64)
     if not pool.size:
         return []
-    scores = factors[pool] @ u
+    scores = engine.taste_scores(u, pool)
     title = engine.items["title"].to_numpy()
     remakes: dict[int, int] = {}  # a version of a liked film -> that liked film
     for h in history:
@@ -405,7 +405,7 @@ def _taste_ranked(
     u = engine._ials_vector(taste) if taste else None
     out = []
     if u is not None and np.any(u):
-        scores = factors[pool] @ u
+        scores = engine.taste_scores(u, pool)
         liked = np.array(sorted(set(taste)), dtype=np.int64)
         for j in np.argsort(-scores, kind="stable")[:n]:
             i = int(pool[j])

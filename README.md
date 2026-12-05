@@ -125,8 +125,9 @@ flowchart LR
   the query's vector.
 - **Watch together:** pooled candidates scored for every member, combined by average, least misery or most pleasure.
 - **New releases (after the data ends in 2023):** found daily on Wikidata in 17 languages → placed in iALS's taste
-  space from their story (ridge regression on MiniLM vectors, hit@10 18.9% vs 5.0% for text similarity) → refined
-  by every app rating (collaborative topic regression) → after 20 app likes, retraining makes them regular films.
+  space from their story (ridge regression on MiniLM vectors, hit@10 18.9% vs 5.0% for text similarity) → trained
+  on MovieLens's ratings when it has any (3,698 films) → refined by every app rating (collaborative topic
+  regression) → after 20 app likes, retraining makes them regular films.
 
 ## What we used
 
@@ -166,6 +167,9 @@ flowchart LR
     factors finds a liked film in the top ten 18.9% of the time, against 5.0% for text similarity alone.
     Each rating then moves a film towards its real audience: with 30 likes it closes 44% of the gap to a
     fully trained film (NDCG@10 0.080 → 0.100, against 0.125).
+  - 3,698 of those films are trained on MovieLens's own ratings (45,581 ratings the models had never seen,
+    too few since 2018 for the catalogue): NDCG@10 0.167 for viewers left out, against 0.013 from their
+    story. For the rest, how widely known a film is joins its story: 0.030 against 0.013.
   - Even the trending row and a brand-new user's first picks come from the models: an ML forecast beats
     popularity (trending NDCG@10 0.961 vs 0.537; new users find a liked film in the top ten 17.2% vs 10.3%).
 
@@ -225,6 +229,7 @@ uv run recsys export -c ml-32m            # bundle, incl. the crowd forecast (tr
 uv run recsys serving-eval -c ml-32m      # served hybrid vs its models, same users, Wilcoxon -> docs/results/ml-32m/serving/
 uv run recsys forecast -c ml-32m          # rebuild + evaluate the crowd forecast -> docs/results/ml-32m/forecast/
 uv run recsys newfilms -c ml-32m          # films the data lacks, 17 languages, + their evaluation -> docs/results/ml-32m/newfilms/
+uv run recsys newfilms-movielens -c ml-32m  # train those MovieLens has on its ratings (newfilms runs it too)
 uv run recsys kg -c ml-32m                # directors, cast, crew from Wikidata -> the bundle's knowledge graph
 uv run recsys kg-ranker -c ml-32m         # retrain the ranker with it, paired test, calibration -> docs/results/ml-32m/kg/
 uv run recsys versions -c ml-32m          # films' languages and versions in other languages -> the bundle

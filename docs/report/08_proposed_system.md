@@ -230,13 +230,26 @@ shows how the LightGBM ranker actually scored the film for this user.
     where p_u are the raters' iALS vectors, r_u is 1 for a like and 0 for a low rating, and c = 1 + alpha
     is iALS's confidence. With no ratings, q is the story's guess; the more people rate the film, the more
     its factors reflect who actually likes it. The prior strength lambda is chosen on validation data.
+  - **Trained on MovieLens's own ratings** (`recsys newfilms-movielens`, `serving/newfilms_ratings.py`):
+    3,714 added films are in MovieLens-32M too (matched by IMDb id), with 45,581 ratings from 1995 to 2023
+    that no model had seen: those films had too few likes since 2018 to enter the catalogue. Each one is
+    trained on them with the same formula, before any app user rates it. A rater's p_u is folded in from
+    the catalogue films they liked, so 8,535 MovieLens viewers train 3,698 films. The app's ratings then
+    continue from there.
+  - **How well known, for films nobody rated:** the story's guess knows what a film is about but not how
+    widely it was seen (ridge regression pulls every guess towards the average film). Among the added
+    films nobody has rated, the score against the viewer's taste is shifted by how many Wikipedia
+    language editions cover the film: one standard deviation of the viewer's scores per standard deviation
+    of log(1 + editions), the weight chosen on validation viewers. Films trained on ratings are left as
+    they are: their factors already know.
   - **Graduation:** once enough app users like a new film to pass the catalogue's own filter (20 likes),
     retraining with the app's ratings makes it a regular film: the data loader gives it its title, year
     and genres from the new-film tables, and every model learns it.
   - **Serving:** new films are appended after the models' films. They can be searched, rated and found by
     "similar story", but no generator scores them, and ratings on them do not enter the collaborative
     history until they graduate.
-  - **Results:** Sections 11.14 and 11.15 measure both steps on catalogue films treated as new.
+  - **Results:** Sections 11.14 and 11.15 measure the mapping and the warm-up on catalogue films treated
+    as new; Section 11.18 measures the training on MovieLens's ratings on the added films themselves.
 - **Watch together: recommendations for a group** (`Engine.group`, `POST /group`).
   - **Members:** the signed-in user and up to five friends, each described by a few films they love.
   - **A shared pool:** every member's hybrid candidates are pooled, and the ranker scores the whole pool for

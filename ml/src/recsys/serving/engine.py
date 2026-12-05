@@ -178,12 +178,18 @@ class Engine:
         # New films outside the dataset (`recsys newfilms`, serving/newfilms.py, and the API's daily refresh):
         # appended after the model's films, so they can be shown, searched, rated and found by "similar
         # story", but no generator scores them; new_films() ranks them by their iALS factors. Those start as
-        # the guess the film's story gives (new_prior) and move towards what its raters like as ratings
+        # new_prior: the guess the film's story gives, or for films MovieLens viewers rated, factors trained
+        # on those ratings (newfilms_ratings). They move towards what the app's raters like as ratings
         # arrive (set_feedback). self.n_items stays the number of films the models know.
         self.new_prior: np.ndarray | None = None
         self.new_factors: np.ndarray | None = None
         self.new_likes = np.zeros(0, dtype=np.int64)
         self.new_strength = float(self.manifest.get("new_items", {}).get("prior_strength", 10.0))
+        # added films MovieLens viewers rated have factors trained on those ratings (newfilms_ratings); for
+        # the rest, how widely known a film is joins its story's guess with this weight (taste_scores)
+        self.known_weight = float(
+            self.manifest.get("new_items", {}).get("movielens", {}).get("known_weight", 0.0)
+        )
         new_path = self.bundle / "new_items.parquet"
         if new_path.exists():
             text = np.load(self.bundle / "new_items_text.npy") if self.text_emb is not None else None
@@ -642,6 +648,38 @@ class Engine:
             scorer.gram + scorer.alpha * (Qu.T @ Qu), (1.0 + scorer.alpha) * Qu.sum(axis=0)
         )
 
+    def taste_scores(self, u: np.ndarray, items) -> np.ndarray:
+        """Each film's score for the iALS taste vector ``u``: its factors against ``u`` (the models' films
+        by their trained factors, added films by theirs). An added film nobody has rated has only its
+        story's guess, which knows nothing of how widely seen the film is: among those films in ``items``,
+        the better known (covered by more Wikipedias) move up by ``known_weight`` standard deviations of
+        their scores, the less known down, their mean unchanged. The weight was chosen on MovieLens viewers
+        left out (newfilms_ratings.evaluate)."""
+        items = np.asarray(items, dtype=np.int64)
+        n = self.n_items
+        out = np.empty(len(items))
+        old = items < n
+        out[old] = self.scorers["ials"].Q[items[old]] @ u
+        if old.all():
+            return out
+        where = np.flatnonzero(~old)
+        j = items[where] - n
+        out[where] = self.new_factors[j] @ u
+        if self.known_weight:
+            new = self.items.iloc[n:]
+            rated = self.new_likes[j] > 0
+            if "ml_ratings" in new:
+                rated |= pd.to_numeric(new["ml_ratings"], errors="coerce").fillna(0).to_numpy()[j] > 0
+            links = (
+                pd.to_numeric(new["links"], errors="coerce").fillna(0).to_numpy() if "links" in new else None
+            )
+            if links is not None and (~rated).sum() > 1:
+                pos, known = where[~rated], np.log1p(links[j[~rated]])
+                s = out[pos]
+                if known.std() > 0 and s.std() > 0:
+                    out[pos] = s + self.known_weight * s.std() * (known - known.mean()) / known.std()
+        return out
+
     def add_new_films(self, rows: pd.DataFrame, factors: np.ndarray, text: np.ndarray | None) -> None:
         """Append new films (bundle rows, their story-based iALS factors and text vectors) after the ones
         already here: at startup, and when the API's daily refresh finds new releases. Earlier films keep
@@ -744,7 +782,7 @@ class Engine:
             u = self._ials_vector(history)
             if u is None:
                 return []
-            scores = factors[pool] @ u
+            scores = self.taste_scores(u, self.n_items + pool)
             fallback = "its story matches your taste"
         else:
             links = pd.to_numeric(new["links"], errors="coerce").fillna(0).to_numpy() if "links" in new else 0

@@ -640,6 +640,55 @@ def newfilms(
         del engine
     info = build_new_films(target, pd.concat(tables, ignore_index=True), strength=strength)
     typer.echo(f"added to the bundle: {info}")
+    # the rebuild resets every added film to its story's guess: train again those MovieLens viewers rated
+    if (raw_dir(cfg.dataset) / "ratings.csv").exists():
+        newfilms_movielens(config=config, bundle=str(target), evaluate=evaluate)
+
+
+@app.command("newfilms-movielens")
+def newfilms_movielens(
+    config: ConfigOpt = "ml-32m",
+    bundle: Annotated[str, typer.Option(help="Bundle folder (default: data/bundles/<dataset>)")] = "",
+    evaluate: Annotated[
+        bool,
+        typer.Option(help="First measure it on MovieLens viewers left out, and choose its settings there"),
+    ] = True,
+) -> None:
+    """Train the added films that MovieLens viewers rated on those ratings, which the models never saw
+    (too few recent likes for the k-core), and weigh how well known the films nobody rated are
+    (serving/newfilms_ratings.py; results in docs/results/<dataset>/newfilms/movielens_*.csv). Without
+    --evaluate, the settings from the bundle's last run are kept."""
+    from pathlib import Path
+
+    from recsys.experiments.config import ExperimentConfig
+    from recsys.paths import data_dir, results_docs_dir
+    from recsys.serving.engine import Engine
+    from recsys.serving.newfilms_ratings import evaluate as evaluate_ratings
+    from recsys.serving.newfilms_ratings import movielens_ratings, train_on_movielens
+
+    _setup_logging()
+    cfg = ExperimentConfig.load(config)
+    target = Path(bundle) if bundle else data_dir() / "bundles" / cfg.dataset
+    engine = Engine(target)
+    ratings = movielens_ratings(engine, raw_dir(cfg.dataset), threshold=cfg.split.positive_threshold)
+    before = engine.manifest.get("new_items", {}).get("movielens", {})
+    strength = float(before.get("prior_strength", engine.new_strength))
+    weight = float(before.get("known_weight", 0.0))
+    if evaluate:
+        rated, unrated = evaluate_ratings(engine, ratings)
+        out = results_docs_dir(cfg.dataset, "newfilms")
+        out.mkdir(parents=True, exist_ok=True)
+        rated.to_csv(out / "movielens_rated.csv", index=False)
+        unrated.to_csv(out / "movielens_unrated.csv", index=False)
+        strength, weight = rated.attrs["prior strength"], unrated.attrs["known weight"]
+        typer.echo(
+            f"added films MovieLens viewers rated ({rated.attrs['films']}), prior strength {strength}:"
+        )
+        typer.echo(rated.round(4).to_string(index=False))
+        typer.echo(f"as if nobody had rated them, known weight {weight}:")
+        typer.echo(unrated.round(4).to_string(index=False))
+    info = train_on_movielens(engine, ratings, strength, weight)
+    typer.echo(f"written to the bundle: {info}")
 
 
 @app.command("import-app-ratings")
