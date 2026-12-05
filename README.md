@@ -7,8 +7,9 @@ Red Box has three parts:
 - **Red Box**, our two-stage hybrid: multi-model candidates → LightGBM LambdaRank → MMR diversity.
 - **A real web app.** Next.js talks to a FastAPI service that runs the hybrid in real time without
   PyTorch. It offers:
-  - films up to 2023 (MovieLens-32M: 42,000 users, 8,500 films), with posters and summaries from Wikipedia,
-    and new releases ever since (see below);
+  - about 35,000 films: the models' 8,500 (MovieLens-32M since 2018, 42,000 users), 9,458 more MovieLens
+    films with too few recent likes for the models, and 17,100 Indian and world films and new releases from
+    Wikidata (see below), with posters and summaries from Wikipedia;
   - real accounts (hashed passwords, revocable tokens, rate-limited login, data export and deletion);
   - a start without rating: import a Netflix, IMDb or Letterboxd history, or get the models' cold-start picks;
   - explained recommendations, including "Why this pick?", the ranker's exact score split by signal (TreeSHAP);
@@ -40,6 +41,8 @@ Red Box has three parts:
       picks in proportion to how many of the language's films each covers;
   - an online A/B test with live click-through metrics;
   - a Model Lab and a results dashboard;
+  - a **How it works** page for viewers (getting started, the rows, film languages, the tools, how the
+    picks are made in plain words);
   - English, Telugu and Hindi, and an installable phone app (PWA).
 
 **Status:** Weeks 0–6 built and tested, then made production-grade (real accounts, online A/B testing,
@@ -126,7 +129,7 @@ flowchart LR
 - **Watch together:** pooled candidates scored for every member, combined by average, least misery or most pleasure.
 - **New releases (after the data ends in 2023):** found daily on Wikidata in 17 languages → placed in iALS's taste
   space from their story (ridge regression on MiniLM vectors, hit@10 18.9% vs 5.0% for text similarity) → trained
-  on MovieLens's ratings when it has any (3,698 films) → refined by every app rating (collaborative topic
+  on MovieLens's ratings when it has any (13,156 films, 2.2 million ratings) → refined by every app rating (collaborative topic
   regression) → after 20 app likes, retraining makes them regular films.
 
 ## What we used
@@ -161,15 +164,16 @@ flowchart LR
     (+18.5%, p = 6.6 × 10⁻¹⁰¹, Wilcoxon with Holm correction). Knowledge-graph features lifted it from 0.1293
     (+15.9%); calibration then keeps each list's genre mix close to the user's for 0.3% of NDCG.
   - 48% of those users find a film they went on to like in its top ten.
-  - Films nobody has rated (17,128 at build time, in 17 languages: 3,383 Hindi, 2,865 Tamil, 2,022
-    Malayalam, 1,693 Telugu, 1,421 English, 1,364 Korean, 1,223 Bengali, 1,070 Kannada and 9 more
-    languages; new releases are added daily) are recommended from their story: text mapped to iALS
-    factors finds a liked film in the top ten 18.9% of the time, against 5.0% for text similarity alone.
+  - Films beyond the models' catalogue (26,586 at build time: 17,128 from Wikidata in 17 languages, among
+    them 3,383 Hindi, 2,865 Tamil, 2,022 Malayalam, 1,693 Telugu and 1,070 Kannada, with new releases added
+    daily; and 9,458 MovieLens films with too few likes since 2018) start from their story: text mapped to
+    iALS factors finds a liked film in the top ten 18.9% of the time, against 5.0% for text similarity alone.
     Each rating then moves a film towards its real audience: with 30 likes it closes 44% of the gap to a
     fully trained film (NDCG@10 0.080 → 0.100, against 0.125).
-  - 3,698 of those films are trained on MovieLens's own ratings (45,581 ratings the models had never seen,
-    too few since 2018 for the catalogue): NDCG@10 0.167 for viewers left out, against 0.013 from their
-    story. For the rest, how widely known a film is joins its story: 0.030 against 0.013.
+  - 13,156 of those films are trained on MovieLens's own ratings (2.2 million ratings from 125,607 viewers
+    that the models had never seen): for viewers left out, a liked film is in the top ten 31.1% of the time
+    (NDCG@10 0.092), against 8.0% (0.015) from the story and 16.3% (0.042) for the most-liked films. For
+    films nobody has rated, how widely known a film is joins its story: 0.0175 against 0.0152.
   - Even the trending row and a brand-new user's first picks come from the models: an ML forecast beats
     popularity (trending NDCG@10 0.961 vs 0.537; new users find a liked film in the top ten 17.2% vs 10.3%).
 
@@ -229,7 +233,8 @@ uv run recsys export -c ml-32m            # bundle, incl. the crowd forecast (tr
 uv run recsys serving-eval -c ml-32m      # served hybrid vs its models, same users, Wilcoxon -> docs/results/ml-32m/serving/
 uv run recsys forecast -c ml-32m          # rebuild + evaluate the crowd forecast -> docs/results/ml-32m/forecast/
 uv run recsys newfilms -c ml-32m          # films the data lacks, 17 languages, + their evaluation -> docs/results/ml-32m/newfilms/
-uv run recsys newfilms-movielens -c ml-32m  # train those MovieLens has on its ratings (newfilms runs it too)
+uv run recsys newfilms-movielens -c ml-32m  # add the MovieLens films the models lack, train every added film MovieLens rated (newfilms runs it too)
+uv run recsys versions -c ml-32m            # every film's main language and its versions in other languages
 uv run recsys kg -c ml-32m                # directors, cast, crew from Wikidata -> the bundle's knowledge graph
 uv run recsys kg-ranker -c ml-32m         # retrain the ranker with it, paired test, calibration -> docs/results/ml-32m/kg/
 uv run recsys versions -c ml-32m          # films' languages and versions in other languages -> the bundle

@@ -399,8 +399,9 @@ iALS factors.
   (from 2000 to 2010); 464 French, 327 Spanish, 266 Japanese, 90 Turkish and 69 Mandarin (from 2015 or
   2018). 1,148 of 18,276 candidates were left out: already in the catalogue, listed under two languages,
   or with an article about something else. 1,864 are from 2024 on, the "New releases" row's three years.
-  They come with their posters (90%) and summaries. None is in MovieLens, and each is ranked for each user
-  by this mapping.
+  They come with their posters (90%) and summaries. None is in the models' catalogue, and each is ranked
+  for each user by this mapping until ratings train it (Section 11.18). 9,458 MovieLens films the
+  catalogue left out (too few likes since 2018) were added the same way, with 94% of them having a poster.
 
 ---
 
@@ -548,46 +549,57 @@ in `docs/results/ml-32m/beyond/`.
 
 ## 11.18 Added films trained on MovieLens's own ratings
 
-The method is described in Section 8.5. Of the 17,128 films added from Wikipedia, 3,714 are in
-MovieLens-32M too, with 45,581 ratings (14,126 likes) the models had never seen. 3,698 of them have a
-rater who liked at least one catalogue film, which is what a taste vector needs.
+The method is described in Section 8.5. The app adds 26,586 films to the models' 8,487: 17,128 from
+Wikidata and Wikipedia (Indian and world cinema, new releases) and 9,458 MovieLens-32M films the catalogue
+left out because they had too few likes since 2018 (of the 9,914 with at least 10 likes in all, the 9,458
+that have an English Wikipedia article). 13,172 added films are in MovieLens-32M, with 2,207,208 ratings
+(676,285 likes) the models had never seen. 13,156 of them have a rater who liked at least one catalogue
+film, which is what a taste vector needs: 125,607 MovieLens viewers train them.
 
 **How it was checked** (reproduce with `recsys newfilms-movielens -c ml-32m`; results in
 `docs/results/ml-32m/newfilms/movielens_rated.csv` and `movielens_unrated.csv`):
-- The 8,535 MovieLens viewers are split at random: half are **raters** (their ratings train the films), a
-  quarter are **validation** viewers and a quarter **test** viewers (1,141 of whom liked an added film).
-- Each test viewer gets the 3,698 films ranked from the catalogue films they liked; the films to find are
-  the added films they liked.
-- The prior strength (lambda = 30, out of 1 to 100) and the weight of how well known a film is (1, out of
-  0 to 4) were chosen on the validation viewers, then tested once.
+- The 125,607 viewers are split at random: half are **raters** (their ratings train the films), a quarter
+  are **validation** viewers and a quarter **test** viewers (5,000 of those who liked an added film are
+  scored).
+- Each test viewer gets the 13,156 films ranked from the catalogue films they liked; the films to find
+  are the added films they liked.
+- The prior strength (lambda = 100, out of 1 to 100) and the weight of how well known a film is (0.25,
+  out of 0 to 4) were chosen on the validation viewers, then tested once.
 
 **Films MovieLens viewers rated:**
 
 | Ranking | hit@10 | NDCG@10 |
 |---|---:|---:|
-| Most liked by the raters (popularity) | 20.9% | 0.1063 |
-| The story's guess (served before) | 4.4% | 0.0130 |
-| Trained on their MovieLens ratings | **30.9%** | **0.1669** |
+| Most liked by the raters (popularity) | 16.3% | 0.0418 |
+| The story's guess (served before) | 8.0% | 0.0152 |
+| Trained on their MovieLens ratings | **31.1%** | **0.0919** |
 
 **The same films, as if nobody had rated them** (no ratings used):
 
 | Ranking | hit@10 | NDCG@10 |
 |---|---:|---:|
-| Random | 0.5% | 0.0011 |
-| How many Wikipedias cover it | 2.0% | 0.0033 |
-| The story's guess (served before) | 4.4% | 0.0130 |
-| The story's guess + how well known | **10.6%** | **0.0304** |
+| Random | 0.7% | 0.0009 |
+| How many Wikipedias cover it | 0.6% | 0.0006 |
+| The story's guess (served before) | 8.0% | 0.0152 |
+| The story's guess + how well known | **9.0%** | **0.0175** |
 
-- **Training on the ratings makes these films 13 times better ranked** than the story's guess, and 57%
-  better than popularity: the ratings say who likes each film, not just how many.
-- **For films nobody has rated, the story and fame together beat each alone.** The story says who would
-  like a film, the number of Wikipedias how likely anyone has heard of it; together they rank 2.3 times
-  better than the story alone.
-- **Tried and dropped:** refitting the text-to-factors map with the trained films (most of them Indian,
-  Korean and European) did not improve the guesses for films nobody rated (NDCG@10 0.0446 against 0.0452
-  over five folds), so the map still learns from the catalogue's films only.
-- **The limit:** the other 13,414 added films have no ratings in any free dataset. They rely on their story
-  and fame until app users rate them; then the warm-up (Section 11.15) trains them too.
+- **Training on the ratings makes these films six times better ranked** than the story's guess (NDCG@10
+  0.092 against 0.015), and more than twice as good as popularity: the ratings say who likes each film,
+  not just how many.
+- **For films nobody has rated, the story and fame together beat each alone** (+15% over the story).
+  The gain is smaller than in the first build (3,698 mostly Indian films): most of the films added now are
+  Hollywood films that every Wikipedia covers, so fame tells them apart less.
+- **Every like counts.** The hybrid's generators score only the catalogue, so its top picks used to read
+  only a viewer's catalogue likes. Top picks, the home rows and the first picks after sign-up now mix the
+  hybrid's list with every film ranked against the viewer's whole taste, in proportion to how many of
+  their likes are added films (`beyond.every_film_picks`; a viewer who likes only catalogue films gets the
+  hybrid alone, unchanged).
+- **Tried and dropped:** refitting the text-to-factors map with the trained films did not improve the
+  guesses for films nobody rated (NDCG@10 0.0446 against 0.0452 over five folds, first build), so the map
+  still learns from the catalogue's films only.
+- **The limit:** the other 13,430 added films (mostly Indian and new releases) have no ratings in any free
+  dataset. They rely on their story and fame until app users rate them; then the warm-up (Section 11.15)
+  trains them too.
 
 ---
 
@@ -605,7 +617,7 @@ rater who liked at least one catalogue film, which is what a taste vector needs.
 | Calibration | λ = 0.05 cuts genre miscalibration by 11% for 0.3% NDCG@10; stronger settings trade more accuracy for a closer genre mix |
 | New films nobody has rated | Text mapped to iALS factors: hit@10 18.9% on films treated as new, against 5.0% for content alone and 31.2% for the true factors |
 | New films learning from ratings | NDCG@10 0.080 with the story's guess, 0.100 after about 30 likes, 0.125 for a fully trained film |
-| Added films with MovieLens ratings | Trained on their 45,581 unused ratings: NDCG@10 0.167 vs 0.013 for the story's guess; films nobody rated: 0.030 with how well known they are vs 0.013 |
+| Added films with MovieLens ratings | 13,156 films trained on 2.2 million unused ratings: NDCG@10 0.092 vs 0.015 for the story's guess and 0.042 for popularity; films nobody rated: 0.0175 with how well known they are vs 0.0152 |
 | Trending and new users | An ML forecast (the hybrid run for 4,000 viewers) beats popularity: trending NDCG@10 0.961 vs 0.537; new-user hit@10 17.2% vs 10.3% |
 | Taste bridge (other languages) | Ranking a rarely watched language's films by taste: NDCG@10 0.434 vs 0.357 for its most popular films (+21.7%) |
 | "What if" explanations | The counterfactual's film knocks the pick out of the top 10 in 41.5% of cases vs 28.7% for the template's; the template's film has no effect 24.8% of the time |

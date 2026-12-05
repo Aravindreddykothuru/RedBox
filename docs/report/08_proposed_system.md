@@ -230,18 +230,28 @@ shows how the LightGBM ranker actually scored the film for this user.
     where p_u are the raters' iALS vectors, r_u is 1 for a like and 0 for a low rating, and c = 1 + alpha
     is iALS's confidence. With no ratings, q is the story's guess; the more people rate the film, the more
     its factors reflect who actually likes it. The prior strength lambda is chosen on validation data.
+  - **MovieLens films the catalogue left out** (`serving/movielens_films.py`): MovieLens-32M has 9,914
+    films with at least 10 likes that the catalogue's filter (20 likes since 2018) dropped, many of them
+    well-known films of the 1990s and 2000s. The 9,458 with an English Wikipedia article are added like
+    the other new films: Wikidata (by IMDb id) for the article and language, Wikipedia for the summary and
+    poster, MovieLens's genres and viewer keywords for the text.
   - **Trained on MovieLens's own ratings** (`recsys newfilms-movielens`, `serving/newfilms_ratings.py`):
-    3,714 added films are in MovieLens-32M too (matched by IMDb id), with 45,581 ratings from 1995 to 2023
-    that no model had seen: those films had too few likes since 2018 to enter the catalogue. Each one is
-    trained on them with the same formula, before any app user rates it. A rater's p_u is folded in from
-    the catalogue films they liked, so 8,535 MovieLens viewers train 3,698 films. The app's ratings then
-    continue from there.
+    13,172 added films are in MovieLens-32M (matched by IMDb id), with 2,207,208 ratings from 1995 to
+    2023 that no model had seen. Each one is trained on them with the same formula, before any app user
+    rates it. A rater's p_u is folded in from the catalogue films they liked, so 125,607 MovieLens viewers
+    train 13,156 films. The app's ratings then continue from there.
   - **How well known, for films nobody rated:** the story's guess knows what a film is about but not how
     widely it was seen (ridge regression pulls every guess towards the average film). Among the added
     films nobody has rated, the score against the viewer's taste is shifted by how many Wikipedia
     language editions cover the film: one standard deviation of the viewer's scores per standard deviation
     of log(1 + editions), the weight chosen on validation viewers. Films trained on ratings are left as
     they are: their factors already know.
+  - **Every like counts** (`beyond.every_film_picks`): the hybrid's generators score only the catalogue,
+    so a viewer whose likes are mostly added films would get top picks from their few catalogue likes
+    alone. When a viewer has liked added films, top picks, the home rows and the first picks after
+    sign-up mix the hybrid's list with every film (catalogue and added) ranked against the viewer's whole
+    taste in the iALS space; the share of added films among their likes is the share of the list taken
+    from that ranking. A viewer who likes only catalogue films gets the hybrid alone.
   - **Graduation:** once enough app users like a new film to pass the catalogue's own filter (20 likes),
     retraining with the app's ratings makes it a regular film: the data loader gives it its title, year
     and genres from the new-film tables, and every model learns it.

@@ -115,25 +115,27 @@ _ENGLISH_SPEAKING = re.compile(
 
 
 def main_language(languages: list[str], summary: str | None = None) -> str | None:
-    """A film's main language among those Wikidata lists (in no particular order): the one its Wikipedia
-    summary names first ("an Indian Telugu-language film"), else English for a film from an
-    English-speaking country ("a 2014 American film" that is partly in Hindi), else the first listed."""
+    """A film's main language among those Wikidata lists (in no particular order): the one the first
+    sentence of its Wikipedia summary names first ("an Indian Telugu-language film"), else English for a
+    film from an English-speaking country ("a 2014 American film" that is partly in Hindi), else the one
+    the rest of the summary names first ("Produced in the Telugu film industry"), else the first listed."""
     if not languages:
         return None
     if len(languages) == 1 or not isinstance(summary, str) or not summary:
         return languages[0]
+
+    def named_first(text: str) -> str | None:
+        named = [
+            (m.start(), lang) for lang in languages for m in [re.search(rf"\b{re.escape(lang)}\b", text)] if m
+        ]
+        return min(named)[1] if named else None
+
     first = summary.split(". ", 1)[0]
-    named = [
-        (m.start(), lang)
-        for lang in languages
-        for m in [re.search(rf"\b{re.escape(lang)}(?:[- ]language)?\b", first)]
-        if m
-    ]
-    if named:
-        return min(named)[1]
+    if lang := named_first(first):
+        return lang
     if "English" in languages and _ENGLISH_SPEAKING.search(first):
         return "English"
-    return languages[0]
+    return named_first(summary) or languages[0]
 
 
 LANGUAGES = (

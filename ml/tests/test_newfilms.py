@@ -468,7 +468,7 @@ def test_every_film_picks_count_liked_added_films_in_proportion(tmp_path, monkey
     plain = e.every_film_picks(odd, odd, k=6)
     assert [r.item_idx for r in plain] == [r.item_idx for r in recommend(odd, exclude=set(odd), k=6)]
 
-    def by_taste(r) -> bool:  # the taste space's reasons (these films have no language: none is named)
+    def by_taste(r) -> bool:  # the taste space's reasons (every-language picks name no language)
         return r.reason.startswith("Your taste") or r.reason == "Matches your taste"
 
     only_added = e.every_film_picks([], [n + 1], k=6)  # liked only an added film, factors (0, 1)

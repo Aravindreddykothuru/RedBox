@@ -1,4 +1,4 @@
 method,hit@10,NDCG@10,viewers
-most liked by the other viewers,0.2085889570552147,0.10625117332965694,1141
-story only (served before),0.04382120946538125,0.013040169691382154,1141
-trained on their MovieLens ratings,0.30850131463628394,0.16689038783399746,1141
+most liked by the other viewers,0.1634,0.04179951514397494,5000
+story only (served before),0.0802,0.01516910151451258,5000
+trained on their MovieLens ratings,0.3108,0.09187550287465654,5000

@@ -391,11 +391,18 @@ def _anchor(engine: Engine, item: int, liked: np.ndarray) -> int | None:
 
 
 def _taste_ranked(
-    engine: Engine, taste: list[int], mask: np.ndarray, skip: set[int], n: int, genres=None
+    engine: Engine,
+    taste: list[int],
+    mask: np.ndarray,
+    skip: set[int],
+    n: int,
+    genres=None,
+    name_language: bool = True,
 ) -> list[Recommendation]:
     """The films of ``mask`` in the shared iALS taste space, best first: against the viewer's taste vector
     (their liked films, the added ones by their current factors), or, with no taste yet, the most widely
-    known first (those in the genres they picked ahead)."""
+    known first (those in the genres they picked ahead). ``name_language``: the reasons say the film's
+    language (for lists kept to some languages; not for every-language picks)."""
     factors = _all_factors(engine)
     if factors is None:
         return []
@@ -412,9 +419,7 @@ def _taste_ranked(
         for j in np.argsort(-scores, kind="stable")[:n]:
             i = int(pool[j])
             anchor = _anchor(engine, i, liked)
-            lang = (
-                langs[i] if isinstance(langs[i], str) and langs[i] else None
-            )  # every-film picks: maybe none
+            lang = langs[i] if name_language and isinstance(langs[i], str) and langs[i] else None
             if anchor is not None:
                 reason = (
                     f"Your taste in {lang}: like {title[anchor]}"
@@ -429,7 +434,7 @@ def _taste_ranked(
     scores = _known(engine, pool) + 0.8 * match
     for j in np.argsort(-scores, kind="stable")[:n]:
         i = int(pool[j])
-        where = f" in {langs[i]}" if isinstance(langs[i], str) and langs[i] else ""
+        where = f" in {langs[i]}" if name_language and isinstance(langs[i], str) and langs[i] else ""
         reason = f"Widely known{where}" + (": matches the genres you picked" if match[j] > 0 else "")
         out.append(engine._rec(i, float(scores[j]), reason))
     return out
@@ -618,4 +623,5 @@ def every_film_picks(
     if first >= 1.0:
         return hybrid
     every = np.ones(len(engine.items), dtype=bool)
-    return _mix(hybrid, _taste_ranked(engine, taste, every, skip, 3 * k, genres), first, k)
+    ranked = _taste_ranked(engine, taste, every, skip, 3 * k, genres, name_language=False)
+    return _mix(hybrid, ranked, first, k)

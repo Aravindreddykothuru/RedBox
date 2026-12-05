@@ -106,7 +106,7 @@ export const HELP: Record<Lang, Help> = {
         body: [
           "Red Box learned from 32 million ratings that 200,000 film fans gave on MovieLens, a research project at the University of Minnesota. The idea is simple: people who loved the same films before tend to love the same films next. If many people who loved your favourites also loved a film you haven't seen, it is probably a good pick for you. This is called collaborative filtering.",
           "Five models each read your ratings and suggest films. A sixth model, trained on what people really watched next, puts all the suggestions in order.",
-          "Red Box also knows more than 30,000 films beyond that data, including Indian films in 17 languages and new releases. Where MovieLens fans rated a film, it learned from their ratings. A film nobody has rated yet starts from its story and how well known it is, and learns more each time a Red Box viewer rates it.",
+          "Red Box knows about 35,000 films in all, including Indian films in 17 languages, older films and new releases. Where MovieLens fans rated a film, it learned from their ratings. A film nobody has rated yet starts from its story and how well known it is, and learns more each time a Red Box viewer rates it.",
           "Nothing waits for retraining: your next page reads your latest ratings.",
         ],
       },
@@ -221,7 +221,7 @@ export const HELP: Record<Lang, Help> = {
         body: [
           "MovieLens (University of Minnesota పరిశోధన ప్రాజెక్ట్) లో 2 లక్షల మంది సినిమా అభిమానులు ఇచ్చిన 3.2 కోట్ల రేటింగ్‌ల నుండి Red Box నేర్చుకుంది. ఆలోచన సులభం: ఇంతకు ముందు ఒకే సినిమాలు ఇష్టపడిన వాళ్లు, తర్వాత కూడా ఒకే సినిమాలు ఇష్టపడతారు. మీకు నచ్చిన సినిమాలు నచ్చిన చాలా మందికి మీరు చూడని ఒక సినిమా కూడా నచ్చితే, అది మీకూ మంచి సూచన కావచ్చు. దీన్ని collaborative filtering అంటారు.",
           "ఐదు మోడల్‌లు మీ రేటింగ్‌లు చదివి సినిమాలు సూచిస్తాయి. ప్రజలు నిజంగా తర్వాత ఏం చూశారో దాని మీద శిక్షణ పొందిన ఆరో మోడల్ ఆ సూచనలన్నిటినీ వరుసలో పెడుతుంది.",
-          "ఆ డేటా దాటి 30,000 కంటే ఎక్కువ సినిమాలు కూడా Red Box కి తెలుసు, 17 భాషల భారతీయ సినిమాలు, కొత్త విడుదలలతో సహా. MovieLens అభిమానులు రేటింగ్ ఇచ్చిన సినిమాలను వారి రేటింగ్‌ల నుండి నేర్చుకుంది. ఇంకా ఎవరూ రేటింగ్ ఇవ్వని సినిమా దాని కథ, అది ఎంత ప్రసిద్ధమో దాని నుండి మొదలై, Red Box ప్రేక్షకులు రేటింగ్ ఇచ్చిన ప్రతిసారీ ఇంకా నేర్చుకుంటుంది.",
+          "మొత్తం దాదాపు 35,000 సినిమాలు Red Box కి తెలుసు, 17 భాషల భారతీయ సినిమాలు, పాత సినిమాలు, కొత్త విడుదలలతో సహా. MovieLens అభిమానులు రేటింగ్ ఇచ్చిన సినిమాలను వారి రేటింగ్‌ల నుండి నేర్చుకుంది. ఇంకా ఎవరూ రేటింగ్ ఇవ్వని సినిమా దాని కథ, అది ఎంత ప్రసిద్ధమో దాని నుండి మొదలై, Red Box ప్రేక్షకులు రేటింగ్ ఇచ్చిన ప్రతిసారీ ఇంకా నేర్చుకుంటుంది.",
           "మళ్లీ శిక్షణ కోసం ఆగాల్సిన పనిలేదు: మీ తర్వాతి పేజీ మీ తాజా రేటింగ్‌లను చదువుతుంది.",
         ],
       },
@@ -336,7 +336,7 @@ export const HELP: Record<Lang, Help> = {
         body: [
           "Red Box ने MovieLens (University of Minnesota का एक शोध प्रोजेक्ट) पर 2 लाख फ़िल्म प्रेमियों की दी 3.2 करोड़ रेटिंग से सीखा है। सोच सीधी है: जिन लोगों को पहले एक जैसी फ़िल्में पसंद आईं, उन्हें आगे भी एक जैसी फ़िल्में पसंद आती हैं। अगर आपकी पसंदीदा फ़िल्में पसंद करने वाले बहुत से लोगों को कोई ऐसी फ़िल्म भी पसंद आई जो आपने नहीं देखी, तो वह आपके लिए भी अच्छा सुझाव हो सकती है। इसे collaborative filtering कहते हैं।",
           "पाँच मॉडल आपकी रेटिंग पढ़कर फ़िल्में सुझाते हैं। छठा मॉडल, जिसे लोगों ने सच में आगे क्या देखा उस पर सिखाया गया है, सारे सुझावों को क्रम में लगाता है।",
-          "उस डेटा के अलावा Red Box 30,000 से ज़्यादा फ़िल्में जानता है, 17 भाषाओं की भारतीय फ़िल्मों और नई रिलीज़ के साथ। जिन फ़िल्मों को MovieLens के दर्शकों ने रेटिंग दी, उन्हें उनकी रेटिंग से सीखा। जिस फ़िल्म को अभी तक किसी ने रेटिंग नहीं दी, वह अपनी कहानी और अपनी पहचान से शुरू होती है, और हर बार Red Box का कोई दर्शक रेटिंग दे तो और सीखती है।",
+          "Red Box कुल मिलाकर लगभग 35,000 फ़िल्में जानता है, 17 भाषाओं की भारतीय फ़िल्मों, पुरानी फ़िल्मों और नई रिलीज़ के साथ। जिन फ़िल्मों को MovieLens के दर्शकों ने रेटिंग दी, उन्हें उनकी रेटिंग से सीखा। जिस फ़िल्म को अभी तक किसी ने रेटिंग नहीं दी, वह अपनी कहानी और अपनी पहचान से शुरू होती है, और हर बार Red Box का कोई दर्शक रेटिंग दे तो और सीखती है।",
           "दोबारा ट्रेनिंग का इंतज़ार नहीं: आपका अगला पेज आपकी ताज़ा रेटिंग पढ़ता है।",
         ],
       },

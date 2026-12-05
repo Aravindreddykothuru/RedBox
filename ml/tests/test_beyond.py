@@ -104,6 +104,11 @@ def test_a_film_in_several_languages_gets_its_main_one():
         == "Telugu"
     )
     assert main_language(["Spanish", "English"], "It is a 2003 American Spanish-language film.") == "Spanish"
+    first_says_nothing = (
+        "Baahubali: The Beginning is a 2015 Indian epic action film. Produced in the Telugu film industry, "
+        "the film was shot in both Telugu and Tamil languages."
+    )
+    assert main_language(["Tamil", "Telugu"], first_says_nothing) == "Telugu"
     assert (
         main_language(["Korean", "Mandarin"], "A 2020 South Korean film. It is in Mandarin too.") == "Korean"
     )
