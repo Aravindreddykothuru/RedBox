@@ -261,6 +261,31 @@ class Engine:
             self._private = beyond.private_model(self)
         return self._private
 
+    # the viewer's own languages: every list keeps to them (beyond.py, section 5)
+    @one_at_a_time
+    def language_picks(
+        self, history: list[int], taste: list[int], languages, **kwargs
+    ) -> list[Recommendation]:
+        """Top picks in these languages: the hybrid for the films it knows, the taste space for the rest."""
+        return beyond.language_picks(self, history, taste, languages, **kwargs)
+
+    @one_at_a_time
+    def because_you_liked_in(self, taste: list[int], languages, k: int = 12, exclude: set[int] | None = None):
+        return beyond.because_you_liked_in(self, taste, languages, k=k, exclude=exclude)
+
+    @one_at_a_time
+    def hidden_gems_in(
+        self, history: list[int], languages, k: int = 12, exclude: set[int] | None = None
+    ) -> list[Recommendation]:
+        mask = beyond.language_mask(self, languages)
+        return [r for r in self.hidden_gems(history, k=200, exclude=exclude) if mask[r.item_idx]][:k]
+
+    def trending_in(self, languages, k: int = 20, exclude: set[int] | None = None, since: int | None = None):
+        return beyond.trending_in(self, languages, k=k, exclude=exclude, since=since)
+
+    def onboarding_seeds_in(self, languages, n: int = 36, exclude: set[int] | None = None, genres=None):
+        return beyond.onboarding_seeds_in(self, languages, n=n, exclude=exclude, genres=genres)
+
     def people(self, item: int) -> dict[str, list[str]]:
         """The film's directors, cast, writers, composers and studios (knowledge graph), best known first."""
         out: dict[str, list[str]] = {}
@@ -594,14 +619,25 @@ class Engine:
 
     def _ials_vector(self, history: list[int]) -> np.ndarray | None:
         """The user's exact iALS vector for this history (the fold-in IALSScorer computes), without
-        touching any scorer's state; None without an iALS generator."""
+        touching any scorer's state; None without an iALS generator. Liked new films count by their
+        current factors (their story's guess, warmed by ratings): a viewer of Telugu films, nearly all of
+        them new to the models, still has a taste."""
         scorer = self.scorers.get("ials")
         if scorer is None:
             return None
-        idx = np.unique([int(i) for i in history if 0 <= int(i) < self.n_items])
-        if not idx.size:
+        idx = np.unique(np.array([int(i) for i in history if 0 <= int(i) < self.n_items], dtype=np.int64))
+        rows = [scorer.Q[idx]]
+        new = self.new_factors
+        if new is not None:
+            extra = np.unique(
+                np.array([int(i) - self.n_items for i in history if int(i) >= self.n_items], dtype=np.int64)
+            )
+            extra = extra[extra < len(new)]
+            if extra.size:
+                rows.append(new[extra])
+        Qu = np.vstack(rows)
+        if not len(Qu):
             return np.zeros(scorer.Q.shape[1])
-        Qu = scorer.Q[idx]
         return np.linalg.solve(
             scorer.gram + scorer.alpha * (Qu.T @ Qu), (1.0 + scorer.alpha) * Qu.sum(axis=0)
         )
@@ -682,12 +718,14 @@ class Engine:
         language: str | None = None,
         genres: list[str] | None = None,
         since: int | None = None,
+        languages=None,
     ) -> list[Recommendation]:
         """New films (films the models' data lacks: released after it, or never rated in it), ranked for
         this user. With a history: each film's iALS factors (its story's guess, warmed by the app's
         ratings) against the user's exact iALS vector. A brand-new user, with no history: the most widely
-        known ones, those in the genres they picked first. ``language`` keeps one language's films only;
-        ``since`` only those released from that year on (the "new releases" row)."""
+        known ones, those in the genres they picked first. ``language`` keeps one language's films only,
+        ``languages`` those of any of them (the viewer's own); ``since`` only those released from that year
+        on (the "new releases" row)."""
         items, factors, likes = self.items, self.new_factors, self.new_likes
         if factors is None:
             return []
@@ -695,6 +733,8 @@ class Engine:
         new = items.iloc[self.n_items : self.n_items + n_new]
         langs = new["language"].to_numpy() if "language" in new else np.full(n_new, None)
         keep = np.ones(n_new, dtype=bool) if language is None else langs == language
+        if languages is not None:
+            keep &= pd.Series(langs).isin(set(languages)).to_numpy()
         if since is not None and "year" in new:
             keep &= pd.to_numeric(new["year"], errors="coerce").fillna(0).to_numpy() >= since
         pool = np.flatnonzero(keep)

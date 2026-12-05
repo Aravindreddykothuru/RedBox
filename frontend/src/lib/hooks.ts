@@ -41,6 +41,15 @@ function invalidatePersonal(qc: ReturnType<typeof useQueryClient>) {
   }
 }
 
+/** The film languages every list keeps to; [] = all languages. */
+export function useSetLanguages() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (languages: string[]) => api<Profile>("/me/languages", { method: "PUT", body: { languages } }),
+    onSuccess: () => invalidatePersonal(qc),
+  });
+}
+
 export function useRate() {
   const qc = useQueryClient();
   return useMutation({

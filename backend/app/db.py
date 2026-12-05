@@ -42,6 +42,8 @@ class Profile(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     display_name: Mapped[str | None] = mapped_column(String(80))
     favorite_genres: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # the film languages the user watches: every list keeps to them (empty or None: all languages)
+    languages: Mapped[list[str] | None] = mapped_column(JSON, default=list)
     onboarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
@@ -92,7 +94,7 @@ class Event(Base):
 
 
 # Columns added after the first release, created on existing databases at startup (see create_tables).
-ADDED_COLUMNS = {"events": {"variant": "VARCHAR(32)"}}
+ADDED_COLUMNS = {"events": {"variant": "VARCHAR(32)"}, "profiles": {"languages": "JSON"}}
 
 
 def make_engine(url: str) -> Engine:

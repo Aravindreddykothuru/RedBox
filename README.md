@@ -24,7 +24,7 @@ Red Box has three parts:
   - **where to watch** on every film page: the services that stream, rent or sell it in your country
     (JustWatch's data via TMDB, with a free key; else the film's pages on Netflix, Prime Video, JioHotstar,
     Apple TV and Google Play from Wikidata), each a link that opens the service;
-  - **four things other streaming apps do not offer** (report Sections 8.8 and 11.17):
+  - **five things other streaming apps do not offer** (report Sections 8.8 and 11.17):
     - *the same story in other languages:* a film's remakes and originals (Wikidata and Wikipedia), and a
       home row of films in a language you rarely watch, matched to your taste (+21.7% NDCG@10 over that
       language's most popular films);
@@ -32,8 +32,12 @@ Red Box has three parts:
       pick (it moves the pick 94% of the time, against 75% for the "Because you liked X" film);
     - *tune my picks:* see your taste profile and turn it (more or less like a film, newer or older, more
       popular or more niche, genres up or down), with the list following live;
-    - *private mode:* recommendations computed in your browser from a 3 MB model; the films you like
+    - *private mode:* recommendations computed in your browser from an 8 MB model; the films you like
       never leave the device;
+    - *your own languages:* pick Telugu (or any of 23 languages) at sign-up or on the home page, and the
+      films to rate, top picks, every row and the new releases keep to it. The models know only two Telugu
+      films, so the films they lack are ranked in the shared iALS taste space and mixed with the hybrid's
+      picks in proportion to how many of the language's films each covers;
   - an online A/B test with live click-through metrics;
   - a Model Lab and a results dashboard;
   - English, Telugu and Hindi, and an installable phone app (PWA).

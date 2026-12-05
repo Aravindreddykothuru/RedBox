@@ -48,13 +48,15 @@ def aware(t: datetime) -> datetime:
 
 
 def user_history(
-    db: Session, engine: Engine, user_id: uuid.UUID, threshold: float
+    db: Session, engine: Engine, user_id: uuid.UUID, threshold: float, include_new: bool = False
 ) -> tuple[list[int], set[int]]:
     """(liked items in the order the user met them, every item they rated or watched). The order matters
     for the sequential models; the full set is excluded from recommendations.
 
     Liked means rated at or above the threshold, or watched (imported history: implicit feedback) and not
-    rated below it. A film both watched and rated takes the earlier of the two times."""
+    rated below it. A film both watched and rated takes the earlier of the two times. Liked films are the
+    ones the models know, unless ``include_new``: then the new films too (the user's taste in the shared
+    iALS space, where new films have factors)."""
     when: dict[int, datetime] = {}
     stars: dict[int, float] = {}
     for m, r, t in db.execute(
@@ -69,10 +71,18 @@ def user_history(
     order = sorted(when, key=lambda m: (when[m], m))
     # films the models know only: a new film (serving/newfilms.py) has no factors in any generator
     liked = [
-        idx[m] for m in order if m in idx and idx[m] < engine.n_items and stars.get(m, threshold) >= threshold
+        idx[m]
+        for m in order
+        if m in idx and (include_new or idx[m] < engine.n_items) and stars.get(m, threshold) >= threshold
     ]
     seen = {idx[m] for m in when if m in idx}
     return liked, seen
+
+
+def film_languages(db: Session, user_id: uuid.UUID) -> list[str]:
+    """The film languages the user chose: every list keeps to them (empty: all languages)."""
+    profile = db.get(Profile, user_id)
+    return list(profile.languages) if profile and profile.languages else []
 
 
 def favorite_genres(db: Session, user_id: uuid.UUID) -> list[str]:
@@ -102,6 +112,7 @@ def movie(engine: Engine, item_idx: int) -> schemas.Movie:
         year=None if year is None else int(year),
         genres=list(row["genres"]),
         popularity=int(row["popularity"]),
+        language=engine.film_language(int(item_idx)),
         # Wikipedia posters go through the API's cache (app/posters.py): a path on the API, which the
         # website prefixes with the API's address. TMDB's image server needs no cache.
         poster_url=f"/posters/{int(row['movie_id'])}.webp"
@@ -122,7 +133,6 @@ def movie_detail(engine: Engine, item_idx: int) -> schemas.MovieDetail:
         **movie(engine, item_idx).model_dump(),
         overview=_opt(row, "overview"),
         overview_source=_opt(row, "overview_source"),
-        language=_opt(row, "language"),
         tagline=_opt(row, "tagline"),
         runtime=None if _opt(row, "runtime") is None else int(_opt(row, "runtime")),
         cast=[] if cast is None else [str(c) for c in cast],

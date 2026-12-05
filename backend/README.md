@@ -68,7 +68,8 @@ How `local` accounts are protected:
 | `PUT/DELETE /watchlist/{id}` · `GET /me/watchlist` | watchlist |
 | `POST /me/import/preview` · `POST /me/import` | watch-history import from Netflix, IMDb or Letterboxd: match the uploaded export (never stored), then save the films the user keeps (`app/history_import.py`) |
 | `GET /me/watched` · `DELETE /me/watched[/{id}]` | the imported history: films counted as liked unless rated lower |
-| `GET /onboarding/seeds?n=&genre=` · `POST /onboarding` · `GET /me/profile` | onboarding |
+| `GET /onboarding/seeds?n=&genre=&language=` · `POST /onboarding` · `GET /me/profile` | onboarding (`languages` in the body saves the user's film languages) |
+| `PUT /me/languages` | the film languages every list keeps to: top picks, the feed's rows, new releases, films to rate (`[]` = all) |
 | `GET /recommendations?k=&model=&diversity=` | personal list with a reason per film; without `diversity`, the user's A/B group decides |
 | `GET /recommendations/feed` | home rows: top picks, because you liked X, hidden gems, trending |
 | `GET /recommendations/why/{id}` | "Why this pick?": the ranker's score for one film split by signal (TreeSHAP from LightGBM), its rank among your candidates and the models that proposed it |

@@ -519,6 +519,67 @@ try {
     await ctx.close();
   }
 
+  // own languages: a new viewer who picks Telugu at sign-up rates Telugu films and gets Telugu films everywhere
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.addInitScript(() => {
+      try {
+        sessionStorage.setItem("redbox-intro-seen", "1");
+      } catch {}
+    });
+    const p = await ctx.newPage();
+    p.on("pageerror", (e) => problems.push(`pageerror (languages): ${e.message}`));
+    const lists = ["/onboarding/seeds", "/recommendations", "/recommendations/feed", "/recommendations/new-films"];
+    const seen = {}; // API path -> the languages of the films in its latest answer
+    p.on("response", async (r) => {
+      const path = new URL(r.url()).pathname;
+      if (!lists.includes(path) || r.status() !== 200) return;
+      try {
+        const body = await r.json();
+        const films = Array.isArray(body) ? body : (body.items ?? (body.rows ?? []).flatMap((row) => row.items));
+        seen[path] = films.map((f) => f.language ?? null);
+      } catch {}
+    });
+    await p.goto(BASE);
+    await p.locator("#hero-email").fill(`e2e-telugu-${Date.now()}@example.com`);
+    await p.getByRole("button", { name: "Get started" }).first().click();
+    await p.getByLabel("Name", { exact: true }).fill("Ravi");
+    await p.getByLabel("Password", { exact: true }).fill("a long test password");
+    await p.getByRole("button", { name: "Create account" }).click();
+    await p.getByRole("heading", { name: /what do you like to watch/i }).waitFor();
+    await p.getByRole("region", { name: "Languages" }).getByRole("button", { name: "Telugu", exact: true }).click();
+    await p.getByRole("button", { name: "Next: rate some films" }).click();
+    const sliders = p.locator('[role="slider"]');
+    await sliders.first().waitFor();
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(SHOTS, "23-onboarding-telugu.png") });
+    const firstTitles = await p.locator("main p.line-clamp-1").allTextContents();
+    for (let i = 0; i < 4; i++) await sliders.nth(i).locator("button").nth(4).click({ position: { x: 16, y: 10 } });
+    await p.getByRole("button", { name: "Show my picks" }).click();
+    await p.waitForURL("**/home");
+    await p.getByText("Top picks for you").waitFor({ timeout: 20000 });
+    await p.getByRole("heading", { name: "New Telugu releases for you" }).waitFor({ timeout: 20000 });
+    await p.waitForTimeout(1500);
+    for (const path of lists) {
+      const langs = seen[path] ?? [];
+      if (!langs.length) problems.push(`languages: no films from ${path}`);
+      else if (langs.some((l) => l !== "Telugu")) problems.push(`languages: ${path} sent ${langs.filter((l) => l !== "Telugu").length} films in other languages`);
+    }
+    if ((await p.getByTestId("film-languages").textContent()) !== "Telugu") problems.push("home does not show Telugu as the film language");
+    if (await p.getByRole("heading", { name: /^Your taste, in / }).count()) problems.push("the bridge row shows for a viewer of one language");
+    const telugu = await p.locator('section[aria-label="Top picks for you"] p[data-film-title]').allTextContents();
+    step(`own languages (Telugu): rated ${firstTitles.slice(0, 4).join(" | ")}; picks ${telugu.slice(0, 4).join(" | ")}`);
+    await p.screenshot({ path: join(SHOTS, "24-home-telugu.png") });
+    // back to every language from home
+    await p.getByRole("button", { name: "Change" }).click();
+    await p.getByRole("region", { name: "Film languages" }).getByRole("button", { name: "All languages" }).click();
+    await p.getByTestId("film-languages").filter({ hasText: "All languages" }).waitFor();
+    await p.waitForTimeout(1500);
+    if (!(seen["/recommendations"] ?? []).some((l) => l !== "Telugu")) problems.push("all languages again: top picks still Telugu only");
+    step("own languages: changed back to all languages from home");
+    await ctx.close();
+  }
+
   // phone width
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${BASE}/home`);

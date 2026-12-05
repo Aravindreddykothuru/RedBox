@@ -89,6 +89,7 @@ def test_onboarding_flow(client):
     assert profile == {
         "display_name": "Alice",
         "favorite_genres": ["Drama"],
+        "languages": [],
         "onboarded": True,
         "n_ratings": 3,
         "n_watched": 0,

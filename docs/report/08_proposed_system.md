@@ -300,7 +300,7 @@ Collaborative filtering knows nothing about what a film is *about*. A small cont
 
 ## 8.8 Beyond today's streaming apps
 
-Four features that common streaming apps do not offer (`recsys/serving/beyond.py`, `backend/app/api/beyond.py`).
+Five features that common streaming apps do not offer (`recsys/serving/beyond.py`, `backend/app/api/beyond.py`).
 They reuse the trained models; none of them needs new training.
 
 **1. The same story in other languages, and your taste in another language.**
@@ -339,3 +339,20 @@ is the explanation. It is checked, not guessed.
 - **What stays on the device.** The liked films stay in the browser's storage and are never sent.
   Posters are off by default, because loading one asks the server for it.
 - **The cost.** iALS alone reaches 61% of the hybrid's NDCG@10 (0.0810 against 0.1321).
+
+**5. Your own languages.** A viewer who watches only Telugu films sees only Telugu films.
+- **The choice.** The viewer picks their film languages when they sign up, or later on home ("Film
+  languages"). The choice is saved on their profile; none chosen means every language.
+- **Every list keeps to it.** The films to rate at sign-up, top picks, every row of the home feed and
+  new releases.
+- **How one language is ranked.** The trained models know only the catalogue's films, and the catalogue
+  has few films in most Indian languages (2 in Telugu, against 1,693 added from Wikipedia). So the
+  hybrid ranks the language's catalogue films, and the iALS taste space ranks all of them (added films
+  get factors predicted from their text, Section 8.5). The two lists are mixed in proportion to the
+  catalogue's share of that language's films.
+- **Several languages.** Each language gets its own list, and the lists take turns, weighted by
+  1 + the number of liked films in that language: the language the viewer watches most leads, and the
+  others still show.
+- **Taste from added films.** Liked films outside the catalogue join the viewer's iALS vector through
+  their predicted factors, so a viewer who has rated only new Telugu films still has a taste. A viewer
+  with no liked films sees the language's best-known films that match the genres they picked.

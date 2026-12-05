@@ -185,3 +185,46 @@ def test_private_mode_recommends_like_the_server(engine):
     u = np.linalg.solve(gram + meta["alpha"] * Qu.T @ Qu, (1 + meta["alpha"]) * Qu.sum(axis=0))
     assert np.allclose(u, e._ials_vector(liked), atol=1e-4)  # the same vector as the server's iALS
     assert [f[0] for f in meta["films"]][:3] == [100, 101, 102] and meta["n_model"] == e.n_items
+
+
+def test_own_languages_keep_every_list_to_them(engine, monkeypatch):
+    e = engine
+    hybrid = e.recommend
+
+    def recommend(*args, **kwargs):  # the tiny bundle's ranker was trained without iALS features
+        ials = e.scorers.pop("ials")
+        try:
+            return hybrid(*args, **kwargs)
+        finally:
+            e.scorers["ials"] = ials
+
+    with_ials(e)
+    monkeypatch.setattr(e, "recommend", recommend)
+    telugu, tamil = set(range(10)), set(range(10, 20))
+    picks = e.language_picks([10, 11, 12], [10, 11, 12], ["Telugu"], k=6)
+    assert len(picks) == 6 and {p.item_idx for p in picks} <= telugu
+    both = e.language_picks([10, 11, 12], [10, 11, 12], ["Telugu", "Tamil"], k=8)
+    langs = [e.film_language(p.item_idx) for p in both]
+    assert langs.count("Tamil") > langs.count("Telugu") > 0  # the language they watch leads; the other shows
+    assert not {p.item_idx for p in both} & {10, 11, 12}
+    new_viewer = e.language_picks([], [], ["Tamil"], k=4)
+    assert len(new_viewer) == 4 and {p.item_idx for p in new_viewer} <= tamil
+    anchor, similar = e.because_you_liked_in([0, 15], ["Telugu"], k=3)
+    assert anchor is not None and anchor.item_idx == 0
+    assert similar and {r.item_idx for r in similar} <= telugu - {0}
+    assert {r.item_idx for r in e.trending_in(["Telugu"], k=5)} <= telugu
+    seeds = e.onboarding_seeds_in(["Telugu", "Tamil"], n=6)
+    assert [e.film_language(r.item_idx) for r in seeds].count("Telugu") == 3  # the languages take turns
+
+
+def test_turns_and_shares_merge_lists_evenly():
+    from recsys.serving.beyond import _mix, _take_turns
+    from recsys.serving.engine import Recommendation
+
+    def recs(ids):
+        return [Recommendation(i, i, str(i), None, [], 0.0, "") for i in ids]
+
+    mixed = _mix(recs([1, 2, 3, 4]), recs([10, 11, 12, 1]), share=0.75, k=4)
+    assert [r.item_idx for r in mixed] == [1, 2, 10, 3]  # three of four from the first, spread evenly
+    turns = _take_turns([recs([1, 2, 3, 4, 5]), recs([10, 11, 1])], [3.0, 1.0], k=6)
+    assert [r.item_idx for r in turns] == [1, 2, 10, 3, 4, 5]  # 3 to 1: the first list leads

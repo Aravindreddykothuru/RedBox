@@ -6,13 +6,13 @@ export type Movie = {
   year: number | null;
   genres: string[];
   popularity: number | null;
+  language?: string | null; // its original language, e.g. "Telugu"
   poster_url: string | null;
 };
 
 export type MovieDetail = Movie & {
   overview: string | null;
   overview_source?: string | null; // "wikipedia" or "tmdb"
-  language?: string | null; // new films outside MovieLens, e.g. "Telugu"
   tagline: string | null;
   runtime: number | null;
   cast: string[];
@@ -40,6 +40,7 @@ export type Feed = { rows: FeedRow[] };
 export type Profile = {
   display_name: string | null;
   favorite_genres: string[];
+  languages: string[]; // the film languages every list keeps to (empty: all)
   onboarded: boolean;
   n_ratings: number;
   n_watched: number; // films from an imported watch history

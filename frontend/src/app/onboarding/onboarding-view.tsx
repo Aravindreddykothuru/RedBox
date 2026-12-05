@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { LanguageChips, useLanguageList } from "@/components/film-languages";
 import { Poster } from "@/components/poster";
 import { RequireSession } from "@/components/require-session";
 import { StarRating } from "@/components/star-rating";
@@ -23,28 +24,40 @@ export function OnboardingView() {
 function Steps({ session }: { session: Session }) {
   const [step, setStep] = useState<"genres" | "rate">("genres");
   const [genres, setGenres] = useState<string[]>([]);
+  const [languages, setLanguages] = useState<string[]>([]);
+  const flip = (cur: string[], x: string) => (cur.includes(x) ? cur.filter((y) => y !== x) : [...cur, x]);
   return step === "genres" ? (
     <GenreStep
       selected={genres}
-      toggle={(g) => setGenres((cur) => (cur.includes(g) ? cur.filter((x) => x !== g) : [...cur, g]))}
+      toggle={(g) => setGenres((cur) => flip(cur, g))}
+      languages={languages}
+      toggleLanguage={(l) => setLanguages((cur) => flip(cur, l))}
+      allLanguages={() => setLanguages([])}
       next={() => setStep("rate")}
     />
   ) : (
-    <RateStep session={session} genres={genres} back={() => setStep("genres")} />
+    <RateStep session={session} genres={genres} languages={languages} back={() => setStep("genres")} />
   );
 }
 
 function GenreStep({
   selected,
   toggle,
+  languages,
+  toggleLanguage,
+  allLanguages,
   next,
 }: {
   selected: string[];
   toggle: (g: string) => void;
+  languages: string[];
+  toggleLanguage: (l: string) => void;
+  allLanguages: () => void;
   next: () => void;
 }) {
   const { t } = useI18n();
   const genres = useQuery({ queryKey: ["genres"], queryFn: () => api<string[]>("/movies/genres") });
+  const languageList = useLanguageList();
   return (
     <div className="max-w-3xl">
       <PageHeader title={t("onb.genresTitle")}>
@@ -53,6 +66,18 @@ function GenreStep({
           {t("onb.importInstead")}
         </Link>
       </PageHeader>
+      <section aria-labelledby="onb-languages" className="mb-10">
+        <h2 id="onb-languages" className="text-lg font-semibold">
+          {t("onb.languagesTitle")}
+        </h2>
+        <p className="mb-4 mt-1 text-sm text-ink-2">{t("onb.languagesBody")}</p>
+        {languageList.isPending ? (
+          <Skeleton className="h-8 w-full max-w-md rounded" />
+        ) : (
+          <LanguageChips all={languageList.data ?? []} chosen={languages} toggle={toggleLanguage} clear={allLanguages} />
+        )}
+      </section>
+      <h2 className="mb-4 text-lg font-semibold">{t("onb.genresHeading")}</h2>
       {genres.isError ? <ErrorState error={genres.error} retry={() => genres.refetch()} /> : null}
       <div className="flex flex-wrap gap-2">
         {genres.isPending
@@ -71,14 +96,24 @@ function GenreStep({
   );
 }
 
-function RateStep({ session, genres, back }: { session: Session; genres: string[]; back: () => void }) {
+function RateStep({
+  session,
+  genres,
+  languages,
+  back,
+}: {
+  session: Session;
+  genres: string[];
+  languages: string[];
+  back: () => void;
+}) {
   const { t } = useI18n();
   const router = useRouter();
   const qc = useQueryClient();
   const [ratings, setRatings] = useState<Record<number, number>>({});
   const seeds = useQuery({
-    queryKey: ["seeds", session.userId, genres],
-    queryFn: () => api<Movie[]>("/onboarding/seeds", { query: { n: 36, genre: genres } }),
+    queryKey: ["seeds", session.userId, genres, languages],
+    queryFn: () => api<Movie[]>("/onboarding/seeds", { query: { n: 36, genre: genres, language: languages } }),
     staleTime: Infinity,
   });
   const finish = useMutation({
@@ -87,12 +122,13 @@ function RateStep({ session, genres, back }: { session: Session; genres: string[
         method: "POST",
         body: {
           favorite_genres: genres,
+          languages,
           display_name: session.name,
           ratings: Object.entries(ratings).map(([movie_id, rating]) => ({ movie_id: Number(movie_id), rating })),
         },
       }),
     onSuccess: () => {
-      for (const key of ["profile", "feed", "recs", "my-ratings", "new-films"]) qc.invalidateQueries({ queryKey: [key] });
+      for (const key of ["profile", "feed", "recs", "my-ratings", "new-films", "bridge"]) qc.invalidateQueries({ queryKey: [key] });
       router.push("/home");
     },
   });

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 from recsys.data.wikipedia import NEW_ID_OFFSET
 from recsys.serving.engine import Engine
 from sqlalchemy import delete, func, select
@@ -13,7 +13,17 @@ from sqlalchemy.orm import Session
 from app import schemas
 from app.auth import current_user
 from app.db import Event, Profile, Rating, WatchedItem, WatchlistItem, now
-from app.services import get_db, get_engine, item_index, movie, recs, update_new_films_later, user_history
+from app.services import (
+    favorite_genres,
+    film_languages,
+    get_db,
+    get_engine,
+    item_index,
+    movie,
+    recs,
+    update_new_films_later,
+    user_history,
+)
 from app.settings import Settings, get_settings
 
 router = APIRouter(tags=["me"])
@@ -129,24 +139,61 @@ def my_profile(db: Session = Depends(get_db), user: uuid.UUID = Depends(current_
     return schemas.ProfileOut(
         display_name=p.display_name if p else None,
         favorite_genres=list(p.favorite_genres) if p else [],
+        languages=list(p.languages or []) if p else [],
         onboarded=bool(p and p.onboarded_at),
         n_ratings=n,
         n_watched=watched,
     )
 
 
+def checked_languages(engine: Engine, languages: list[str]) -> list[str]:
+    """The languages asked for, once each, if the app has films in every one of them (else 422)."""
+    wanted = list(dict.fromkeys(x for x in languages if x))
+    known = {lang for lang, _ in engine.bridge_languages(min_films=1)}
+    unknown = [x for x in wanted if x not in known]
+    if unknown:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, f"no films in {', '.join(unknown)}; see /bridge/languages"
+        )
+    return wanted
+
+
+@router.put("/me/languages", response_model=schemas.ProfileOut)
+def set_languages(
+    body: schemas.LanguagesIn,
+    engine: Engine = Depends(get_engine),
+    db: Session = Depends(get_db),
+    user: uuid.UUID = Depends(current_user),
+) -> schemas.ProfileOut:
+    """The film languages every list keeps to (top picks, rows, new releases, films to rate); an empty
+    list means all languages."""
+    profile = db.get(Profile, user) or Profile(user_id=user)
+    profile.languages = checked_languages(engine, body.languages)
+    db.add(profile)
+    db.commit()
+    return my_profile(db=db, user=user)
+
+
 @router.get("/onboarding/seeds", response_model=list[schemas.Movie], tags=["onboarding"])
 def onboarding_seeds(
     n: int = Query(24, ge=1, le=60),
     genre: list[str] = Query(default=[], description="Prefer movies from these genres"),
+    language: list[str] = Query(
+        default=[], description="Only films in these languages (default: the user's)"
+    ),
     engine: Engine = Depends(get_engine),
     db: Session = Depends(get_db),
     user: uuid.UUID = Depends(current_user),
     settings: Settings = Depends(get_settings),
 ) -> list[schemas.Movie]:
-    """Well-known but divisive movies: the ratings that tell us most about a new user's taste."""
+    """Well-known but divisive movies: the ratings that tell us most about a new user's taste. With
+    languages, films in them: the models' seeds in each, then each one's most widely known films."""
     _, rated = user_history(db, engine, user, settings.positive_threshold)
-    seeds = engine.onboarding_seeds(n=60, exclude=rated)
+    languages = checked_languages(engine, language) or film_languages(db, user)
+    if languages:
+        seeds = engine.onboarding_seeds_in(languages, n=60, exclude=rated, genres=genre)
+    else:
+        seeds = engine.onboarding_seeds(n=60, exclude=rated)
     if genre:  # chosen genres first, the rest after
         seeds.sort(key=lambda r: not set(genre) & set(r.genres))
     return [movie(engine, r.item_idx) for r in seeds[:n]]
@@ -155,14 +202,18 @@ def onboarding_seeds(
 @router.post("/onboarding", response_model=list[schemas.Recommendation], tags=["onboarding"])
 def complete_onboarding(
     body: schemas.OnboardingIn,
+    request: Request,
+    background: BackgroundTasks,
     engine: Engine = Depends(get_engine),
     db: Session = Depends(get_db),
     user: uuid.UUID = Depends(current_user),
     settings: Settings = Depends(get_settings),
 ) -> list[schemas.Recommendation]:
-    """Save chosen genres and first ratings, and return the user's first recommendations."""
+    """Save chosen genres, languages and first ratings, and return the user's first recommendations."""
+    languages = checked_languages(engine, body.languages)
     profile = db.get(Profile, user) or Profile(user_id=user)
     profile.favorite_genres = body.favorite_genres
+    profile.languages = languages
     profile.display_name = body.display_name or profile.display_name
     profile.onboarded_at = now()
     db.add(profile)
@@ -170,5 +221,13 @@ def complete_onboarding(
         item_index(engine, r.movie_id)
         _upsert_rating(db, user, r.movie_id, r.rating)
     db.commit()
+    if any(r.movie_id >= NEW_ID_OFFSET for r in body.ratings):
+        update_new_films_later(request, background)
     liked, rated = user_history(db, engine, user, settings.positive_threshold)
+    if languages:
+        taste, _ = user_history(db, engine, user, settings.positive_threshold, include_new=True)
+        genres = favorite_genres(db, user) if not taste else None
+        return recs(
+            engine, engine.language_picks(liked, taste, languages, k=20, exclude=rated, genres=genres)
+        )
     return recs(engine, engine.recommend(liked, rated, k=20, genres=body.favorite_genres))

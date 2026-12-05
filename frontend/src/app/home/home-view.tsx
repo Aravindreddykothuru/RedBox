@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Backdrop } from "@/components/backdrop";
 import { BridgeRow } from "@/components/bridge-row";
+import { FilmLanguages } from "@/components/film-languages";
 import { movieHref } from "@/components/movie-card";
 import { MovieRow, RowSkeleton, Top10Row } from "@/components/movie-row";
 import { NewFilmsRow } from "@/components/new-films-row";
@@ -46,6 +47,8 @@ function Home({ session }: { session: Session }) {
   const nRatings = profile.data?.n_ratings ?? 0;
   const nWatched = profile.data?.n_watched ?? 0;
   const genres = profile.data?.favorite_genres ?? [];
+  // the viewer's own languages: every row keeps to them, so "your taste in another language" has no place
+  const ownLanguages = profile.data?.languages ?? [];
   const basis = [
     nRatings ? t(nRatings === 1 ? "basis.rating1" : "basis.ratings", { n: nRatings }) : null,
     nWatched ? t(nWatched === 1 ? "basis.imported1" : "basis.imported", { n: nWatched }) : null,
@@ -54,7 +57,13 @@ function Home({ session }: { session: Session }) {
   return (
     <div>
       <h1 className="sr-only">{t("home.forYou")}</h1>
-      {newUser ? <WelcomeBillboard /> : <Billboard pick={picks.data?.[0]} userId={session.userId} />}
+      {newUser ? (
+        <WelcomeBillboard />
+      ) : (
+        // the first pick with a poster: the billboard is a picture (a few added films have none)
+        <Billboard pick={picks.data?.find((p) => p.poster_url) ?? picks.data?.[0]} userId={session.userId} />
+      )}
+      <FilmLanguages />
 
       {picks.isError ? <ErrorState error={picks.error} retry={() => picks.refetch()} /> : null}
       {picks.isPending ? (
@@ -96,7 +105,7 @@ function Home({ session }: { session: Session }) {
       ) : null}
 
       {profile.data ? <NewFilmsRow userId={session.userId} newUser={Boolean(newUser)} /> : null}
-      {profile.data && !newUser ? <BridgeRow userId={session.userId} /> : null}
+      {profile.data && !newUser && !ownLanguages.length ? <BridgeRow userId={session.userId} /> : null}
 
       {feed.isError ? <ErrorState error={feed.error} retry={() => feed.refetch()} /> : null}
       {feed.isPending ? (

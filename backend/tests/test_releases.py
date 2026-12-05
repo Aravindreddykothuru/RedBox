@@ -194,3 +194,35 @@ def test_older_films_leave_the_new_releases_row_but_stay_in_the_app(app_with_new
     assert any(
         m["title"] == "Other Story" for m in c.get("/movies", params={"q": "Other Story"}).json()["items"]
     )
+
+
+def test_own_languages_apply_to_every_list(app_with_new_films):
+    """The fixture's models know no film's language; its two new films are English and Tamil."""
+    c = app_with_new_films
+    assert c.put("/me/languages", json={"languages": ["Klingon"]}, headers=ALICE).status_code == 422
+    assert c.put("/me/languages", json={"languages": ["Tamil"]}, headers=ALICE).json()["languages"] == [
+        "Tamil"
+    ]
+    assert c.get("/me/profile", headers=ALICE).json()["languages"] == ["Tamil"]
+    seeds = c.get("/onboarding/seeds", headers=ALICE).json()
+    assert [(s["title"], s["language"]) for s in seeds] == [("Other Story", "Tamil")]
+    picks = c.get("/recommendations", headers=ALICE).json()
+    assert [(p["title"], p["reason"]) for p in picks] == [("Other Story", "Widely known in Tamil")]
+    new = c.get("/recommendations/new-films", headers=ALICE).json()
+    assert new["languages"] == ["Tamil"] and [i["title"] for i in new["items"]] == ["Other Story"]
+    rows = c.get("/recommendations/feed", headers=ALICE).json()["rows"]
+    assert rows and all(i["language"] == "Tamil" for row in rows for i in row["items"])
+    # all languages again
+    assert c.put("/me/languages", json={"languages": []}, headers=ALICE).json()["languages"] == []
+    assert len(c.get("/recommendations", headers=ALICE).json()) > 1
+
+
+def test_a_viewer_of_new_films_only_still_has_a_taste(app_with_new_films):
+    """Liking only a film the models never saw (its factors come from its story) still gives a taste."""
+    c = app_with_new_films
+    out = c.post(
+        "/onboarding",
+        json={"languages": ["English"], "ratings": [{"movie_id": NEW_ID_OFFSET + 2, "rating": 5}]},
+        headers=BEN,
+    ).json()
+    assert [(r["title"], r["reason"]) for r in out] == [("Old Story", "Your taste, in English")]

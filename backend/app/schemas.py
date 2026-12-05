@@ -14,6 +14,7 @@ class Movie(BaseModel):
     year: int | None
     genres: list[str]
     popularity: int | None = None
+    language: str | None = None  # its original language (Wikidata), e.g. "Telugu"
     # a Wikipedia poster: a path on this API ("/posters/<id>.webp", served from its cache); a TMDB poster:
     # a full URL
     poster_url: str | None = None
@@ -22,7 +23,6 @@ class Movie(BaseModel):
 class MovieDetail(Movie):
     overview: str | None = None
     overview_source: str | None = None  # "tmdb" or "wikipedia"
-    language: str | None = None  # new films outside MovieLens (e.g. "Telugu")
     tagline: str | None = None
     runtime: int | None = None
     cast: list[str] = []  # TMDB's billing when fetched, else the best-known cast from Wikidata
@@ -137,6 +137,7 @@ class OnboardingRating(RatingIn):
 
 class OnboardingIn(BaseModel):
     favorite_genres: list[str] = []
+    languages: list[str] = Field(default=[], max_length=30, description="film languages; empty = all")
     ratings: list[OnboardingRating] = []
     display_name: str | None = Field(default=None, max_length=80)
 
@@ -144,6 +145,7 @@ class OnboardingIn(BaseModel):
 class ProfileOut(BaseModel):
     display_name: str | None
     favorite_genres: list[str]
+    languages: list[str] = []  # the film languages every list keeps to (empty = all)
     onboarded: bool
     n_ratings: int
     n_watched: int = 0  # films from an imported watch history
@@ -190,6 +192,10 @@ class FilmVersion(BaseModel):
 class VersionsOut(BaseModel):
     language: str | None = Field(None, description="this film's original language")
     versions: list[FilmVersion] = Field(description="remakes and originals in other languages")
+
+
+class LanguagesIn(BaseModel):
+    languages: list[str] = Field(max_length=30, description="film languages; empty = all")
 
 
 class LanguageCount(BaseModel):

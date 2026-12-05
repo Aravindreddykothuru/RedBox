@@ -14,6 +14,7 @@ from app.auth import current_user
 from app.db import Event
 from app.services import (
     favorite_genres,
+    film_languages,
     get_db,
     get_engine,
     item_index,
@@ -52,8 +53,17 @@ def recommendations(
     else:
         group = "manual"
     liked, rated = user_history(db, engine, user, settings.positive_threshold)
-    genres = [] if liked else favorite_genres(db, user)  # only a brand-new user needs them
-    out = recs(engine, engine.recommend(liked, rated, k=k, lam=1.0 - diversity, model=model, genres=genres))
+    languages = film_languages(db, user) if model == "hybrid" else []
+    if languages:  # the user's own languages: every film of them, the ones the models lack too
+        taste, _ = user_history(db, engine, user, settings.positive_threshold, include_new=True)
+        genres = [] if taste else favorite_genres(db, user)
+        picks = engine.language_picks(
+            liked, taste, languages, k=k, exclude=rated, genres=genres, lam=1.0 - diversity
+        )
+    else:
+        genres = [] if liked else favorite_genres(db, user)  # only a brand-new user needs them
+        picks = engine.recommend(liked, rated, k=k, lam=1.0 - diversity, model=model, genres=genres)
+    out = recs(engine, picks)
     if settings.log_impressions:
         background.add_task(log_impressions, request.app.state.db, user, {model: out}, group)
     return out
@@ -69,9 +79,12 @@ def feed(
     settings: Settings = Depends(get_settings),
 ) -> schemas.Feed:
     """The home page: personal rows when the user has liked something, then what many viewers are
-    predicted to watch next (the crowd forecast)."""
+    predicted to watch next (the crowd forecast). With the user's own languages, every row keeps to them."""
     group = experiments.assign(user, settings)
     liked, rated = user_history(db, engine, user, settings.positive_threshold)
+    languages = film_languages(db, user)
+    if languages:
+        return _feed_in(engine, db, user, languages, rated, settings, request, background, group)
     rows: list[schemas.FeedRow] = []
     if liked:
         lam = 1.0 - settings.ab_variants.get(group, 0.0)
@@ -109,6 +122,54 @@ def feed(
     return schemas.Feed(rows=rows)
 
 
+def _feed_in(
+    engine: Engine,
+    db: Session,
+    user: uuid.UUID,
+    languages: list[str],
+    rated: set[int],
+    settings: Settings,
+    request: Request,
+    background: BackgroundTasks,
+    group: str,
+) -> schemas.Feed:
+    """The home feed in the user's own languages: the same rows, each keeping to them. A row the models
+    have too few films for in these languages is left out (hidden gems need MovieLens ratings); the
+    predicted-next row fills up with these languages' most talked-about new releases."""
+    liked, _ = user_history(db, engine, user, settings.positive_threshold)
+    taste, _ = user_history(db, engine, user, settings.positive_threshold, include_new=True)
+    rows: list[schemas.FeedRow] = []
+    if taste:
+        lam = 1.0 - settings.ab_variants.get(group, 0.0)
+        picks = engine.language_picks(liked, taste, languages, k=20, exclude=rated, lam=lam)
+        rows.append(schemas.FeedRow(key="top_picks", title="Top picks for you", items=recs(engine, picks)))
+        anchor, similar = engine.because_you_liked_in(taste, languages, k=12, exclude=rated)
+        if anchor is not None and similar:
+            rows.append(
+                schemas.FeedRow(
+                    key="because_you_liked",
+                    title=f"Because you liked {anchor.title}",
+                    items=recs(engine, similar),
+                )
+            )
+        if liked:
+            gems = engine.hidden_gems_in(liked, languages, k=12, exclude=rated)
+            if len(gems) >= 4:
+                rows.append(
+                    schemas.FeedRow(key="hidden_gems", title="Hidden gems for you", items=recs(engine, gems))
+                )
+    since = date.today().year - 1
+    trending = engine.trending_in(languages, k=20, exclude=rated, since=since)
+    if trending:
+        rows.append(
+            schemas.FeedRow(key="trending", title="Predicted to watch next", items=recs(engine, trending))
+        )
+    if settings.log_impressions:
+        shown = {row.key: row.items for row in rows if row.key != "top_picks"}
+        background.add_task(log_impressions, request.app.state.db, user, shown, group)
+    return schemas.Feed(rows=rows)
+
+
 @router.get("/recommendations/new-films", response_model=schemas.NewFilmsOut, tags=["recommendations"])
 def new_films(
     request: Request,
@@ -125,14 +186,19 @@ def new_films(
     most widely known releases, in the genres you picked first. All languages, or one with ``language``."""
     since = date.today().year - settings.new_release_years + 1
     languages = engine.new_film_languages(since)
+    own = film_languages(db, user)
+    if own:  # the user's own languages only
+        languages = [x for x in languages if x in own]
     if language is not None and language not in languages:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"no new films in {language!r}; available: {', '.join(languages) or 'none'}",
         )
-    liked, seen = user_history(db, engine, user, settings.positive_threshold)
+    liked, seen = user_history(db, engine, user, settings.positive_threshold, include_new=True)
     genres = None if liked else favorite_genres(db, user)
-    items = engine.new_films(liked, k=k, exclude=seen, language=language, genres=genres, since=since)
+    items = engine.new_films(
+        liked, k=k, exclude=seen, language=language, genres=genres, since=since, languages=own or None
+    )
     releases = getattr(request.app.state, "releases", None)
     return schemas.NewFilmsOut(
         languages=languages,
