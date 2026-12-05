@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import numpy as np
 import pandas as pd
 import pytest
-from recsys.data.wikipedia import NEW_ID_OFFSET
+from recsys.data.wikipedia import NEW_ID_OFFSET, RELEASES
 from recsys.serving.engine import Engine
 from recsys.serving.scorers import IALSScorer
 from recsys.serving.testing import make_tiny_bundle
@@ -13,6 +15,7 @@ from recsys.serving.testing import make_tiny_bundle
 from app import releases as releases_mod
 from tests.conftest import make_client
 
+THIS_YEAR = date.today().year  # the new-releases row shows this year and the two before (settings)
 ALICE = {"X-User-Id": "00000000-0000-0000-0000-0000000000a1"}
 BEN = {"X-User-Id": "00000000-0000-0000-0000-0000000000b2"}
 
@@ -30,7 +33,7 @@ class FakeEncoder:
         return out
 
 
-def film(q: int, title: str, language: str, links: int, year: int = 2026, genres=("Drama",)) -> dict:
+def film(q: int, title: str, language: str, links: int, year: int = THIS_YEAR, genres=("Drama",)) -> dict:
     return {
         "wikidata": f"Q{q}",
         "imdb": None,
@@ -52,7 +55,7 @@ def app_with_new_films(tmp_path):
         {
             "movie_id": [NEW_ID_OFFSET + 1, NEW_ID_OFFSET + 2],
             "title": ["Old Story", "Other Story"],
-            "year": pd.array([2024, 2025], dtype="Int16"),
+            "year": pd.array([THIS_YEAR - 2, THIS_YEAR - 1], dtype="Int16"),
             "genres": [["Action"], ["Drama"]],
             "popularity": 0,
             "imdb_id": [None, None],
@@ -105,13 +108,13 @@ def test_the_daily_look_adds_new_releases_without_a_restart(app_with_new_films, 
     c = app_with_new_films
     found = pd.DataFrame(
         [
-            film(1, "Old Story", "English", 30, 2024),  # already here: not added twice
+            film(1, "Old Story", "English", 30, THIS_YEAR - 2),  # already here: not added twice
             film(777, "Fresh Release", "Hindi", 9),
             film(778, "Somebody Somebody", "Hindi", 9),  # its article is about a person: turned away
         ]
     )
     pages = {
-        "Fresh Release (film)": "Fresh Release is a 2026 Indian Hindi-language drama film about a road trip.",
+        "Fresh Release (film)": "Fresh Release is an Indian Hindi-language drama film about a road trip.",
         "Somebody Somebody (film)": "Somebody Somebody (born 1990) is an Indian actor.",
     }
     calls = []
@@ -132,7 +135,7 @@ def test_the_daily_look_adds_new_releases_without_a_restart(app_with_new_films, 
     releases = c.app.state.releases
     releases.settings = releases.settings.model_copy(update={"releases_save": True})
     assert releases.refresh(encoder=FakeEncoder(c.dim)) == 1
-    assert set(calls) == {"English", "Hindi", "Telugu", "Tamil", "Kannada", "Malayalam"}
+    assert set(calls) == set(RELEASES)  # every language the app follows
 
     out = c.get("/recommendations/new-films", params={"language": "Hindi"}, headers=ALICE).json()
     assert out["languages"] == ["English", "Tamil", "Hindi"] and out["refreshed_at"]
@@ -174,3 +177,20 @@ def test_releases_status_is_for_operators_only(bundle):
         assert c.get("/ops/releases", headers=token("someone@example.com")).status_code == 403
         out = c.get("/ops/releases", headers=token("ops@example.com"))
         assert out.status_code == 200 and out.json()["every_hours"] == 0
+
+
+def test_older_films_leave_the_new_releases_row_but_stay_in_the_app(app_with_new_films):
+    from app.settings import get_settings
+
+    c = app_with_new_films
+    settings = c.app.dependency_overrides[get_settings]()
+    # a row of this year only: both fixture films (the last two years) drop out of it, languages too
+    c.app.dependency_overrides[get_settings] = lambda: settings.model_copy(update={"new_release_years": 1})
+    out = c.get("/recommendations/new-films", headers=ALICE).json()
+    assert out["languages"] == [] and out["items"] == []
+    assert c.get("/recommendations/new-films", params={"language": "Tamil"}, headers=ALICE).status_code == 422
+    # still films of the app: their page and search find them
+    assert c.get(f"/movies/{NEW_ID_OFFSET + 2}").json()["title"] == "Other Story"
+    assert any(
+        m["title"] == "Other Story" for m in c.get("/movies", params={"q": "Other Story"}).json()["items"]
+    )

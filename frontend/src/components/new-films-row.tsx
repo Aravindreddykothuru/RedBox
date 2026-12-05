@@ -6,8 +6,8 @@ import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { ago } from "@/lib/time";
 import type { Recommendation } from "@/lib/types";
+import { LanguagePicker } from "./language-picker";
 import { MovieRow } from "./movie-row";
-import { Segmented } from "./ui";
 
 type NewFilms = {
   languages: string[];
@@ -17,11 +17,11 @@ type NewFilms = {
 };
 const ALL = "all";
 
-/** New releases: films newer than the models' data (English and Hindi since 2023; Telugu, Tamil, Kannada
- *  and Malayalam since 2016), which the API looks for every day. Ranked for this user from each film's
- *  story and from what Red Box viewers think of it; a brand-new user gets the most talked-about ones in the
- *  genres they picked. Rating one here teaches the row (and every viewer like you). All languages, or
- *  one picked with the filter. Hidden when the API has none. */
+/** New releases: films of the last three years that the models' data does not have, in every language the
+ *  API follows (it looks for more every day). Ranked for this user from each film's story and from what
+ *  Red Box viewers think of it; a brand-new user gets the most talked-about ones in the genres they picked.
+ *  Rating one here teaches the row (and every viewer like you). All languages, or one picked with the
+ *  filter: the six main ones as buttons, the rest under "More languages". Hidden when the API has none. */
 export function NewFilmsRow({ userId, newUser = false }: { userId: string; newUser?: boolean }) {
   const { t, genre, lang } = useI18n();
   const [language, setLanguage] = useState(ALL);
@@ -38,7 +38,7 @@ export function NewFilmsRow({ userId, newUser = false }: { userId: string; newUs
   if (!data?.languages.length || (language === ALL && !data.items.length)) return null;
   const filter =
     data.languages.length > 1 ? (
-      <Segmented
+      <LanguagePicker
         label={t("row.newFilmsLanguage")}
         value={language}
         options={[
@@ -46,6 +46,7 @@ export function NewFilmsRow({ userId, newUser = false }: { userId: string; newUs
           ...data.languages.map((l) => ({ value: l, label: genre(l) })),
         ]}
         onChange={setLanguage}
+        shown={7}
       />
     ) : null;
   // with a single language the row is simply that language's

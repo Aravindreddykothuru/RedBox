@@ -198,21 +198,27 @@ shows how the LightGBM ranker actually scored the film for this user.
     keywords, Wikipedia summary) to its 64 iALS item factors. It is learned on the catalogue's films, and
     the ridge strength is chosen on held-out training films.
   - **New films:** films are taken from Wikidata by original language, with an English Wikipedia article,
-    together with their posters and summaries: English and Hindi films released since 2023, and Telugu,
-    Tamil, Kannada and Malayalam films since 2016. Only films already released count. English has about
-    2,600 films a year on Wikidata, so only those covered by at least 8 Wikipedia language editions are
-    kept (about 1,000). That count is also each film's measure of how widely known it is. Their factors are
+    together with their posters and summaries, in 17 languages: English films released since 2023; Hindi,
+    Telugu, Tamil and Malayalam films since 1990, Kannada since 1995; Bengali, Marathi and Korean since
+    2000, Punjabi since 2005, Gujarati and Odia since 2010; Japanese, Mandarin and Turkish since 2015, and
+    Spanish and French since 2018. Films the catalogue already has (by IMDb id) are left out, so for Indian
+    cinema this fills in the decades MovieLens barely covers. Only films already released count. Where
+    Wikidata lists many films a year, only those covered by several Wikipedia language editions are kept
+    (at least 6 for Spanish and French, 5 for English, Japanese and Mandarin, 3 for Korean and Turkish, 2
+    for Hindi). That count is also each film's measure of how widely known it is. Their factors are
     predicted from text. A bilingual release is kept once, under its first language.
   - **Checking the data:** a film's Wikidata link sometimes leads to an article about something else: a
     shelved film's article becomes a redirect to its lead actor, its studio or a list of films, and a
     sequel's to the original. The summary's opening must call the subject a film (not a person or a
-    series), and not an older one; two links to one article keep the title the article uses. This left
-    out 38 of 2,029 films, whose text, poster and recommendation would all have been wrong.
+    series), and not an older one; two links to one article keep the title the article uses. In the first
+    build this left out 38 of 2,029 films, whose text, poster and recommendation would all have been wrong.
   - **Ranking:** a new film's factors are scored against the user's exact iALS vector (fold-in), the same
-    way a known film's factors are. The result is shown as its own row ("New releases for you"), for all
-    six languages together or for one picked with a filter. A brand-new user, with no history yet, gets
-    the most widely known releases, those in the genres they picked first.
-  - **Arrival, every day:** the API asks Wikidata for this year's and last year's releases in the six
+    way a known film's factors are. The films of the last three calendar years are shown as their own row
+    ("New releases for you"), for all languages together or for one picked with a filter (the six biggest
+    as buttons, the rest under "More languages"). A brand-new user, with no history yet, gets the most
+    widely known releases, those in the genres they picked first. The older films are regular films of the
+    app: search, similar films, "Your taste, in <language>" and private mode all reach them.
+  - **Arrival, every day:** the API asks Wikidata for this year's and last year's releases in the 17
     languages and adds the ones it doesn't have, with the same checks, embedding and mapping, while it
     runs (no restart, no retraining). They are saved into the bundle, so a restart keeps them.
   - **Warm-up with every rating:** the story only gives a first guess. Once app users rate a new film, its

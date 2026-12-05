@@ -393,9 +393,14 @@ iALS factors.
   direction of the factors, not their exact values.
 - **Limitation:** iALS was trained with the hidden films present, so the other films' factors carry a
   trace of them. Retraining iALS without them would give a slightly stricter test.
-- **In the app:** 3,146 films at build time (980 English and 183 Hindi from 2023; 464 Telugu, 741 Tamil,
-  290 Kannada and 488 Malayalam from 2016) come from Wikidata and Wikipedia, with their posters (96%) and
-  summaries. None is in MovieLens, and each is ranked for each user by this mapping.
+- **In the app:** 17,128 films at build time, in 17 languages, come from Wikidata and Wikipedia: 3,383
+  Hindi, 2,865 Tamil, 2,022 Malayalam, 1,693 Telugu and 1,070 Kannada (from 1990, Kannada 1995); 1,421
+  English (from 2023); 1,364 Korean, 1,223 Bengali, 385 Marathi, 308 Punjabi, 102 Gujarati and 76 Odia
+  (from 2000 to 2010); 464 French, 327 Spanish, 266 Japanese, 90 Turkish and 69 Mandarin (from 2015 or
+  2018). 1,148 of 18,276 candidates were left out: already in the catalogue, listed under two languages,
+  or with an article about something else. 1,864 are from 2024 on, the "New releases" row's three years.
+  They come with their posters (90%) and summaries. None is in MovieLens, and each is ranked for each user
+  by this mapping.
 
 ---
 

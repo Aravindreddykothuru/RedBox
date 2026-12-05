@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from recsys.serving.engine import Engine
@@ -118,12 +119,12 @@ def new_films(
     user: uuid.UUID = Depends(current_user),
     settings: Settings = Depends(get_settings),
 ) -> schemas.NewFilmsOut:
-    """New releases: films newer than the models' data (English and Hindi since 2023; Telugu, Tamil,
-    Kannada and Malayalam since 2016), found by the API's daily look at Wikidata. Ranked for you by their
-    iALS factors: their story's guess, warmed by the app's ratings (app/releases.py). With no ratings yet,
-    the most widely known releases, in the genres you picked first. All languages, or one with
-    ``language``."""
-    languages = engine.new_languages
+    """New releases: films of the last ``REDBOX_NEW_RELEASE_YEARS`` calendar years (3) that the models'
+    data lacks, in 17 languages, found by the API's daily look at Wikidata. Ranked for you by their iALS
+    factors: their story's guess, warmed by the app's ratings (app/releases.py). With no ratings yet, the
+    most widely known releases, in the genres you picked first. All languages, or one with ``language``."""
+    since = date.today().year - settings.new_release_years + 1
+    languages = engine.new_film_languages(since)
     if language is not None and language not in languages:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -131,7 +132,7 @@ def new_films(
         )
     liked, seen = user_history(db, engine, user, settings.positive_threshold)
     genres = None if liked else favorite_genres(db, user)
-    items = engine.new_films(liked, k=k, exclude=seen, language=language, genres=genres)
+    items = engine.new_films(liked, k=k, exclude=seen, language=language, genres=genres, since=since)
     releases = getattr(request.app.state, "releases", None)
     return schemas.NewFilmsOut(
         languages=languages,

@@ -4,7 +4,7 @@ The models learned from MovieLens ratings, which end in October 2023. Newer film
 steps, both without retraining:
 
 1. **Arrival** (once a day, `Releases.refresh`): Wikidata is asked for films released this year and last in
-   the six languages (`recsys.data.wikipedia.RELEASES`); the ones the app doesn't have yet are read from
+   every language in `recsys.data.wikipedia.RELEASES` (17); the ones the app doesn't have yet are read from
    Wikipedia (story and poster), checked (`usable_films`), embedded, and placed in the iALS taste space from
    their story (`recsys.serving.newfilms.add_releases`). They are recommended from that moment, and saved
    into the bundle so a restart keeps them.

@@ -581,9 +581,16 @@ class Engine:
     @property
     def new_languages(self) -> list[str]:
         """The new films' languages, in the order they were added (English, Hindi, Telugu, Tamil, ...)."""
+        return self.new_film_languages()
+
+    def new_film_languages(self, since: int | None = None) -> list[str]:
+        """The languages of the new films (those released from ``since`` on), in the order added."""
         if self.new_factors is None or "language" not in self.items:
             return []
-        return [str(x) for x in dict.fromkeys(self.items["language"].iloc[self.n_items :].dropna())]
+        new = self.items.iloc[self.n_items :]
+        if since is not None and "year" in new:
+            new = new[pd.to_numeric(new["year"], errors="coerce").fillna(0).to_numpy() >= since]
+        return [str(x) for x in dict.fromkeys(new["language"].dropna())]
 
     def _ials_vector(self, history: list[int]) -> np.ndarray | None:
         """The user's exact iALS vector for this history (the fold-in IALSScorer computes), without
@@ -674,18 +681,23 @@ class Engine:
         exclude: set[int] | None = None,
         language: str | None = None,
         genres: list[str] | None = None,
+        since: int | None = None,
     ) -> list[Recommendation]:
-        """New films (released after the models' data, or too new for any ratings), ranked for this user.
-        With a history: each film's iALS factors (its story's guess, warmed by the app's ratings) against
-        the user's exact iALS vector. A brand-new user, with no history: the most widely known releases,
-        those in the genres they picked first. ``language`` keeps one language's films only."""
+        """New films (films the models' data lacks: released after it, or never rated in it), ranked for
+        this user. With a history: each film's iALS factors (its story's guess, warmed by the app's
+        ratings) against the user's exact iALS vector. A brand-new user, with no history: the most widely
+        known ones, those in the genres they picked first. ``language`` keeps one language's films only;
+        ``since`` only those released from that year on (the "new releases" row)."""
         items, factors, likes = self.items, self.new_factors, self.new_likes
         if factors is None:
             return []
         n_new = min(len(factors), len(items) - self.n_items, len(likes))
         new = items.iloc[self.n_items : self.n_items + n_new]
         langs = new["language"].to_numpy() if "language" in new else np.full(n_new, None)
-        pool = np.arange(n_new) if language is None else np.flatnonzero(langs == language)
+        keep = np.ones(n_new, dtype=bool) if language is None else langs == language
+        if since is not None and "year" in new:
+            keep &= pd.to_numeric(new["year"], errors="coerce").fillna(0).to_numpy() >= since
+        pool = np.flatnonzero(keep)
         if not len(pool):
             return []
         if history:

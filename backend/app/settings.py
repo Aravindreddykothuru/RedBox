@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     releases_refresh_hours: float = 24.0
     releases_first_delay_seconds: float = 60.0
     releases_save: bool = True
+    # the home page's "new releases" row: films from this many calendar years, this one included (the
+    # other films the models' data lacks are still searchable and in "your taste, in <language>")
+    new_release_years: int = 3
     # A host without a permanent disk (a free Hugging Face Space) keeps its SQLite database in a private
     # Hugging Face dataset (app/backup.py): its name ("you/redbox-data"; empty = off) and the interval
     backup_repo: str = ""

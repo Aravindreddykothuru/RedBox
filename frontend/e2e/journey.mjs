@@ -382,6 +382,23 @@ try {
       }
       step(`new ${lang} films: ${titles.slice(0, 4).join(" | ")}`);
     }
+    // the other languages are under "More languages": one picked there gets a row of its own films
+    const more = page.getByRole("combobox", { name: "Language: More languages" });
+    if (await more.count()) {
+      const extra = (await more.locator("option").allTextContents()).slice(1); // after the placeholder
+      if (extra.length < 5) problems.push(`only ${extra.length} more new-release languages`);
+      const lang = extra.includes("Korean") ? "Korean" : extra[0];
+      await more.selectOption({ label: lang });
+      const row = page.locator(`div[aria-busy="false"] > section[aria-label="New ${lang} releases for you"]`);
+      await row.waitFor({ timeout: 20000 });
+      const reasons = await row.getByText(/^New in /).allTextContents();
+      if (!reasons.length || reasons.some((r) => !r.startsWith(`New in ${lang}:`)))
+        problems.push(`the new ${lang} row has other languages' films`);
+      await row.scrollIntoViewIfNeeded();
+      await page.waitForTimeout(600);
+      await row.screenshot({ path: join(SHOTS, "16b-new-films-more-languages.png") });
+      step(`more languages: ${extra.join(", ")}; ${lang} picked, ${reasons.length} films`);
+    } else if (!process.env.NO_NEW_FILMS) problems.push('no "More languages" menu on the new-releases row');
     await languages.getByRole("radio", { name: "All", exact: true }).click();
     await page.getByRole("heading", { name: "New releases for you" }).waitFor();
   }

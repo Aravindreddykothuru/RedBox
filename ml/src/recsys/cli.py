@@ -559,10 +559,8 @@ def newfilms(
     config: ConfigOpt = "ml-32m",
     language: Annotated[
         str,
-        typer.Option(
-            help="Original languages, comma-separated: English, Hindi, Telugu, Tamil, Kannada, Malayalam"
-        ),
-    ] = "English,Hindi,Telugu,Tamil,Kannada,Malayalam",
+        typer.Option(help="Original languages, comma-separated (default: all of wikipedia.RELEASES)"),
+    ] = "",
     since: Annotated[
         int, typer.Option(help="First release year (0: each language's own, see wikipedia.RELEASES)")
     ] = 0,
@@ -579,7 +577,7 @@ def newfilms(
         bool, typer.Option(help="Only download the films' data; don't touch the bundle")
     ] = False,
 ) -> None:
-    """New films nobody has rated: recent releases in six languages, from Wikidata and Wikipedia,
+    """Films nobody has rated: films the catalogue lacks in 17 languages, from Wikidata and Wikipedia,
     recommended from their story (their iALS factors are predicted from their text; serving/newfilms.py).
     Replaces the bundle's new films with all the languages given; --evaluate first measures the idea on
     catalogue films treated as new (docs/results/<dataset>/newfilms/). The API adds films released later
@@ -597,7 +595,7 @@ def newfilms(
     from recsys.serving.newfilms import build_new_films, evaluate_mapping, evaluate_warmup
 
     _setup_logging()
-    languages = [x.strip().title() for x in language.split(",") if x.strip()]
+    languages = [x.strip().title() for x in language.split(",") if x.strip()] or list(RELEASES)
     unknown = [x for x in languages if x not in LANGUAGES]
     if unknown:
         raise typer.BadParameter(f"unknown language {unknown}; choose from {', '.join(LANGUAGES)}")

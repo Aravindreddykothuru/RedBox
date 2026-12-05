@@ -98,6 +98,15 @@ def _key(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", ascii_title)
 
 
+# Wikidata's English labels that the app names otherwise: one name per language across the new films
+# (wikipedia.LANGUAGES), the bridge, the film page and the summaries' wording
+LABELS = {"Bangla": "Bengali", "Standard Chinese": "Mandarin", "Mandarin Chinese": "Mandarin"}
+
+
+def app_language(label: str | None) -> str | None:
+    return LABELS.get(label, label) if label else label
+
+
 LANGUAGES = (
     "Telugu|Tamil|Kannada|Malayalam|Hindi|Bengali|Marathi|Punjabi|Gujarati|English|Korean|Japanese|Chinese|"
     "Cantonese|Mandarin|French|Spanish|Italian|German|Turkish|Thai|Indonesian|Odia|Sinhala|Bhojpuri"
@@ -139,6 +148,15 @@ def build_versions(films: pd.DataFrame, wiki: dict) -> tuple[pd.DataFrame, pd.Da
     result. Returns (film_languages: movie_id, language; versions: movie_id, qid, title, year, language,
     version_movie_id, source) with every film's versions in other languages, grouped transitively."""
     films = films.copy()
+    wiki = {  # in the app's names (the cache keeps Wikidata's)
+        q: {
+            "languages": [app_language(x) for x in w.get("languages", [])],
+            "links": [
+                {**link, "language": app_language(link.get("language"))} for link in w.get("links", [])
+            ],
+        }
+        for q, w in wiki.items()
+    }
     langs = []
     for q, given in zip(films["qid"], films["language"], strict=True):
         found = wiki.get(q, {}).get("languages", []) if isinstance(q, str) else []

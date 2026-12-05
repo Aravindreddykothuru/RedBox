@@ -7,7 +7,7 @@ plain text. `fetch_wiki` saves data/processed/<dataset>/wiki.parquet, which is u
 - by `recsys content`: the summary becomes part of each film's text, for semantic search and "similar story";
 - by `recsys content --bundle` and `recsys export`: the poster URL and the summary go into the bundle's items.
 
-`language_films` lists recent films in one language (English, Hindi, Telugu, Tamil, Kannada or Malayalam)
+`language_films` lists the films of one language (any of `LANGUAGES`: Indian, East Asian and European)
 the same way, with their genres, for the new-film cold start (`recsys newfilms`, and the API's daily
 refresh of new releases).
 
@@ -44,20 +44,25 @@ def _session() -> requests.Session:
     return s
 
 
-def _get(session: requests.Session, url: str, params: dict, tries: int = 5) -> dict:
-    """GET JSON, waiting and retrying when the service says it is busy (429, 5xx)."""
+def _get(session: requests.Session, url: str, params: dict, tries: int = 8) -> dict:
+    """GET JSON, waiting and retrying when the service says it is busy (429, 5xx). The wait is the one the
+    service asks for or a doubling backoff, whichever is longer: a long read of thousands of articles can
+    meet several 429s in a row, each asking for the same short wait (up to about 12 minutes in all)."""
     for attempt in range(tries):
+        last = attempt == tries - 1
         try:
             r = session.get(url, params=params, timeout=120)
         except requests.ConnectionError:
-            time.sleep(5 * (attempt + 1))
+            if not last:
+                time.sleep(5 * (attempt + 1))
             continue
         if r.status_code == 200:
             return r.json()
         if r.status_code in (429, 500, 502, 503, 504):
-            wait = float(r.headers.get("Retry-After") or 0) or 5 * 2**attempt
-            log.warning("%s answered %d; waiting %.0fs", url, r.status_code, wait)
-            time.sleep(wait)
+            if not last:
+                wait = max(float(r.headers.get("Retry-After") or 0), 5 * 2**attempt)
+                log.warning("%s answered %d; waiting %.0fs", url, r.status_code, wait)
+                time.sleep(wait)
             continue
         r.raise_for_status()
     raise RuntimeError(f"{url} kept failing after {tries} tries")
@@ -234,19 +239,47 @@ LANGUAGES = {
     "Tamil": "Q5885",
     "Kannada": "Q33673",
     "Malayalam": "Q36236",
+    "Bengali": "Q9610",
+    "Marathi": "Q1571",
+    "Punjabi": "Q58635",
+    "Gujarati": "Q5137",
+    "Odia": "Q33810",
+    "Korean": "Q9176",
+    "Japanese": "Q5287",
+    "Spanish": "Q1321",
+    "French": "Q150",
+    "Mandarin": "Q9192",
+    "Turkish": "Q256",
 }
 
-# Which new films each language brings, as (first release year, fewest Wikipedia language editions).
-# MovieLens's ratings end in October 2023, so English and Hindi films are new from 2023; MovieLens barely
-# covers South Indian cinema, so those are new from 2016. English has thousands of films a year: an
-# article in at least 8 language editions keeps the ones people talk about (about 1,000 of 2,600).
+# Which films each language brings beyond the models' catalogue, as (first release year, fewest Wikipedia
+# language editions). Films the catalogue already has are skipped by IMDb id, so a window may overlap it.
+# - English: MovieLens's ratings end in October 2023, so new from 2023; thousands of films a year, so an
+#   article in at least 5 language editions keeps the ones people talk about.
+# - Indian cinema, which MovieLens barely covers: Hindi from 1990 (2 editions: a few thousand films),
+#   Telugu, Tamil and Malayalam from 1990 and Kannada from 1995 (every film with an English article), and
+#   Bengali, Marathi, Punjabi, Gujarati and Odia, from 2000 to 2010.
+# - Well-known world cinema: Korean from 2000, Japanese, Mandarin and Turkish from 2015, Spanish and French
+#   from 2018, each with a minimum of editions so only films known beyond their country come in.
+# The API's daily look for new releases follows the same table (backend/app/releases.py).
 RELEASES = {
-    "English": (2023, 8),
-    "Hindi": (2023, 2),
-    "Telugu": (2016, 0),
-    "Tamil": (2016, 0),
-    "Kannada": (2016, 0),
-    "Malayalam": (2016, 0),
+    "English": (2023, 5),
+    "Hindi": (1990, 2),
+    "Telugu": (1990, 0),
+    "Tamil": (1990, 0),
+    "Kannada": (1995, 0),
+    "Malayalam": (1990, 0),
+    "Bengali": (2000, 0),
+    "Marathi": (2000, 0),
+    "Punjabi": (2005, 0),
+    "Gujarati": (2010, 0),
+    "Odia": (2010, 0),
+    "Korean": (2000, 3),
+    "Japanese": (2015, 5),
+    "Spanish": (2018, 6),
+    "French": (2018, 6),
+    "Mandarin": (2015, 5),
+    "Turkish": (2015, 3),
 }
 
 

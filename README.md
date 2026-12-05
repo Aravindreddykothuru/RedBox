@@ -120,7 +120,7 @@ flowchart LR
 - **Search by description:** MiniLM sentence vectors of each film's tags and story (late fusion), compared with
   the query's vector.
 - **Watch together:** pooled candidates scored for every member, combined by average, least misery or most pleasure.
-- **New releases (after the data ends in 2023):** found daily on Wikidata in six languages → placed in iALS's taste
+- **New releases (after the data ends in 2023):** found daily on Wikidata in 17 languages → placed in iALS's taste
   space from their story (ridge regression on MiniLM vectors, hit@10 18.9% vs 5.0% for text similarity) → refined
   by every app rating (collaborative topic regression) → after 20 app likes, retraining makes them regular films.
 
@@ -156,8 +156,9 @@ flowchart LR
     (+18.5%, p = 6.6 × 10⁻¹⁰¹, Wilcoxon with Holm correction). Knowledge-graph features lifted it from 0.1293
     (+15.9%); calibration then keeps each list's genre mix close to the user's for 0.3% of NDCG.
   - 48% of those users find a film they went on to like in its top ten.
-  - New releases nobody has rated (3,146 at build time: 980 English, 183 Hindi, 464 Telugu, 741 Tamil,
-    290 Kannada, 488 Malayalam; more are added daily) are recommended from their story: text mapped to iALS
+  - Films nobody has rated (17,128 at build time, in 17 languages: 3,383 Hindi, 2,865 Tamil, 2,022
+    Malayalam, 1,693 Telugu, 1,421 English, 1,364 Korean, 1,223 Bengali, 1,070 Kannada and 9 more
+    languages; new releases are added daily) are recommended from their story: text mapped to iALS
     factors finds a liked film in the top ten 18.9% of the time, against 5.0% for text similarity alone.
     Each rating then moves a film towards its real audience: with 30 likes it closes 44% of the gap to a
     fully trained film (NDCG@10 0.080 → 0.100, against 0.125).
@@ -219,7 +220,7 @@ uv run recsys content ml-32m --bundle ../data/bundles/ml-32m   # texts (genres, 
 uv run recsys export -c ml-32m            # bundle, incl. the crowd forecast (trending, new users)
 uv run recsys serving-eval -c ml-32m      # served hybrid vs its models, same users, Wilcoxon -> docs/results/ml-32m/serving/
 uv run recsys forecast -c ml-32m          # rebuild + evaluate the crowd forecast -> docs/results/ml-32m/forecast/
-uv run recsys newfilms -c ml-32m          # new releases, six languages, + their evaluation -> docs/results/ml-32m/newfilms/
+uv run recsys newfilms -c ml-32m          # films the data lacks, 17 languages, + their evaluation -> docs/results/ml-32m/newfilms/
 uv run recsys kg -c ml-32m                # directors, cast, crew from Wikidata -> the bundle's knowledge graph
 uv run recsys kg-ranker -c ml-32m         # retrain the ranker with it, paired test, calibration -> docs/results/ml-32m/kg/
 uv run recsys versions -c ml-32m          # films' languages and versions in other languages -> the bundle

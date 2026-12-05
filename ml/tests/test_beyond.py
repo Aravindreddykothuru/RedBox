@@ -67,6 +67,33 @@ def test_versions_join_wikidata_and_summaries_across_languages():
     assert 5 not in set(by_film.get_group(3)["version_movie_id"].dropna())  # same language: not a version
 
 
+def test_wikidata_labels_become_the_apps_language_names():
+    films = pd.DataFrame(
+        {
+            "movie_id": [1, 2],
+            "qid": ["Q1", "Q2"],
+            "title": ["Pather Panchali", "Hero"],
+            "year": [1955, 2002],
+            "language": ["Bengali", None],
+            "overview": [None, None],
+        }
+    )
+    remake = {
+        "qid": "Q9",
+        "title": "Hero (remake)",
+        "year": 2010,
+        "language": "Bangla",
+        "relation": "remade_as",
+    }
+    wiki = {
+        "Q1": {"languages": ["Bangla"], "links": []},
+        "Q2": {"languages": ["Standard Chinese"], "links": [remake]},
+    }
+    langs, versions = build_versions(films, wiki)
+    assert dict(zip(langs["movie_id"], langs["language"], strict=True)) == {1: "Bengali", 2: "Mandarin"}
+    assert versions["language"].tolist() == ["Bengali"]
+
+
 @pytest.fixture
 def engine(tmp_path):
     path = make_tiny_bundle(tmp_path / "b", with_kg=True)

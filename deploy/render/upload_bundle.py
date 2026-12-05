@@ -28,6 +28,9 @@ UPDATE = [
     "ranker_base.txt",
     "film_languages.parquet",
     "versions.parquet",
+    "new_items.parquet",
+    "new_items_factors.npy",
+    "new_items_text.npy",
     "manifest.json",
 ]
 
@@ -47,7 +50,7 @@ def main() -> None:
     if missing and not args.all:
         raise SystemExit(
             f"missing in {bundle}: {missing} "
-            "(run `recsys kg`, `recsys kg-ranker` and `recsys versions` first)"
+            "(run `recsys newfilms`, `recsys kg`, `recsys kg-ranker` and `recsys versions` first)"
         )
 
     token = None

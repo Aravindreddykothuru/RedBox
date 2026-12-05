@@ -60,7 +60,7 @@
     <h1>How it works: the models, the architecture and how it recommends</h1>
     <p class="sub">A film recommender built on collaborative filtering. Eleven algorithms were compared fairly; the best
       ideas were combined into a two-stage hybrid that recommends in real time, explains every pick, and keeps up with
-      new releases in six languages.</p>
+      films and new releases in 17 languages.</p>
     <div class="toc">
       <div>1. Red Box in one page</div>
       <div>2. What we used</div>
@@ -121,7 +121,7 @@ after its training data ends.</p>
   <li><b>Fair research:</b> one chronological split, equal tuning budgets, test data used once, significance tests.</li>
   <li><b>Explained picks:</b> “Because you liked …”, and a per-signal breakdown of the ranker's score (TreeSHAP).</li>
   <li><b>Cold start solved with ML:</b> brand-new users get model forecasts; brand-new films are placed in the model's taste space from their story.</li>
-  <li><b>Keeps up after 2023:</b> 3,146 newer films in six languages, more found daily, learning from every rating.</li>
+  <li><b>Beyond the data:</b> 17,128 films MovieLens lacks, in 17 languages (Indian cinema since 1990, Korean, Japanese, Chinese, Spanish, French, Turkish), new releases found daily, learning from every rating.</li>
   <li><b>Production-grade app:</b> real accounts, A/B testing, history import, group recommendations, 197 automated tests.</li>
 </ul>
 </div>
@@ -392,7 +392,7 @@ any collaborative model. Red Box solves this in four steps, without retraining u
 <svg viewBox="0 0 720 104" width="100%" role="img" aria-label="New release lifecycle">
   <g font-size="10" text-anchor="middle">
     <path d="M4,14 h152 l18,38 l-18,38 h-152 z" fill="#fff" stroke="#999"/>
-    <text x="88" y="40" font-weight="700">1. Arrival</text><text x="88" y="55">daily, Wikidata +</text><text x="88" y="69">Wikipedia, 6 languages</text>
+    <text x="88" y="40" font-weight="700">1. Arrival</text><text x="88" y="55">daily, Wikidata +</text><text x="88" y="69">Wikipedia, 17 languages</text>
     <path d="M182,14 h160 l18,38 l-18,38 h-160 l18,-38 z" fill="#fff" stroke="#999"/>
     <text x="272" y="40" font-weight="700">2. Story guess</text><text x="272" y="55">MiniLM text → ridge</text><text x="272" y="69">→ 64 iALS factors</text>
     <path d="M368,14 h160 l18,38 l-18,38 h-160 l18,-38 z" fill="#fbe9ec" stroke="#c8102e"/>
@@ -404,9 +404,9 @@ any collaborative model. Red Box solves this in four steps, without retraining u
 <figcaption>Figure 4. The life of a new release in Red Box.</figcaption>
 </figure>
 <ol>
-  <li><b>Arrival.</b> Once a day the API asks Wikidata for this year's and last year's releases in English, Hindi, Telugu, Tamil,
-  Kannada and Malayalam (English needs coverage in at least 8 Wikipedia language editions, which keeps the films people talk about).
-  Each film's article must really describe that film; this check removed actor biographies, lists, and once a rainfall map. 3,146 films were in at build time.</li>
+  <li><b>Arrival.</b> Once a day the API asks Wikidata for this year's and last year's releases in 17 languages, from English, Hindi, Telugu, Tamil,
+  Kannada and Malayalam to Korean, Japanese, Spanish and French (where Wikidata lists many films, a few Wikipedia language editions must cover one, which keeps the films people talk about).
+  Each film's article must really describe that film; this check removed actor biographies, lists, and once a rainfall map. 17,128 films were in at build time, Indian films back to 1990.</li>
   <li><b>Story guess (item cold start).</b> A ridge regression, learned on the 8,487 catalogue films, maps a film's MiniLM text vector to its 64 iALS
   factors (after van den Oord et al., 2013). Tested on 848 catalogue films hidden as if new: <b>hit@10 18.9%</b>, against 5.0% for comparing texts directly and 31.2% for the films' true factors.</li>
   <li><b>Warm-up.</b> When app users rate a new film, its factors are re-estimated as in collaborative topic regression (Wang &amp; Blei, 2011): the story's guess
@@ -474,7 +474,7 @@ uv run recsys tune -c ml-1m &amp;&amp; uv run recsys benchmark -c ml-1m-tuned &a
 
 # The app's models (MovieLens-32M) and their bundle
 bash ml/scripts/train_app_models.sh               # prepare, train, export (CPU: a few hours, mostly SASRec)
-uv run recsys newfilms -c ml-32m                  # new releases in six languages, with their evaluation
+uv run recsys newfilms -c ml-32m                  # films the data lacks in 17 languages, with their evaluation
 
 # Tests
 cd ml &amp;&amp; uv run pytest      ·  cd backend &amp;&amp; uv run pytest      ·  cd frontend &amp;&amp; npm run e2e</pre>
